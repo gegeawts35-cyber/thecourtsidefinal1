@@ -8,8 +8,10 @@ import {
   ClipboardList,
   Gift,
   Info,
+  LogOut,
   RefreshCw,
   Search,
+  Ticket,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { TCLogoMark } from './BrandMark';
@@ -68,7 +70,8 @@ interface CustomerViewProps {
   onRefreshSchedule: () => Promise<void>;
   onBackToLobby: () => void;
   onLookupBookings: (name: string, phone: string) => Promise<void>;
-  onSwitchCustomer: () => void;
+  onLogoutCustomer: () => void;
+  onOpenBookingPass: (booking: Booking) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -99,7 +102,8 @@ export function CustomerView({
   onRefreshSchedule,
   onBackToLobby,
   onLookupBookings,
-  onSwitchCustomer,
+  onLogoutCustomer,
+  onOpenBookingPass,
   onNotify,
 }: CustomerViewProps) {
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('all');
@@ -254,11 +258,11 @@ export function CustomerView({
   return (
     <section
       id="phase-customer"
-      className="min-h-screen desktop-fit-screen flex flex-col bg-cream-50 animate-fade-in"
+      className="min-h-screen desktop-fit-screen flex flex-col bg-cream-50"
     >
       {/* Header */}
       <header className="sticky top-0 lg:static shrink-0 z-40 bg-forest-800 text-cream-50 border-b border-forest-900 shadow-sm">
-        <div className="desktop-16-9-rail px-3 sm:px-6 h-13 sm:h-15 flex items-center justify-between sm:grid sm:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-4">
+        <div className="desktop-16-9-rail px-3 sm:px-6 h-13 sm:h-15 flex items-center justify-between sm:grid sm:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-4 animate-portal-header">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -329,7 +333,7 @@ export function CustomerView({
       </header>
 
       <main
-        className={`flex-1 min-h-0 flex flex-col desktop-16-9-rail w-full px-3 sm:px-6 pt-3 sm:pt-4 lg:py-3.5 lg:overflow-hidden ${
+        className={`flex-1 min-h-0 flex flex-col desktop-16-9-rail w-full px-3 sm:px-6 pt-3 sm:pt-4 lg:py-3.5 lg:overflow-hidden animate-portal-content ${
           tab === 'book' && selectedSlots.length > 0
             ? 'pb-[calc(9.5rem+env(safe-area-inset-bottom,0px))] sm:pb-24 lg:pb-3.5'
             : 'pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:pb-12 lg:pb-3.5'
@@ -714,10 +718,13 @@ export function CustomerView({
                     </button>
                     <button
                       type="button"
-                      onClick={onSwitchCustomer}
-                      className="min-h-[34px] sm:min-h-0 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-white border border-forest-800/15 hover:bg-cream-100 text-[10.5px] sm:text-xs font-bold text-forest-900 cursor-pointer whitespace-nowrap shrink-0"
+                      onClick={onLogoutCustomer}
+                      className="min-h-[34px] sm:min-h-0 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-[10.5px] sm:text-xs font-bold text-cream-50 shadow-sm cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition"
+                      title="Log out of your player account"
+                      aria-label="Log out of player account"
                     >
-                      Switch Player
+                      <LogOut className="w-3.5 h-3.5 shrink-0" />
+                      <span>Log Out</span>
                     </button>
                   </div>
                 </div>
@@ -1129,11 +1136,29 @@ export function CustomerView({
                               ))}
                             </div>
 
-                            <div className="pt-2 border-t border-forest-800/8 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
+                            <div className="pt-2 border-t border-forest-800/8 flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs">
                               <span className="font-display font-extrabold text-sm sm:text-base text-forest-950 tabular-nums">
                                 Total: ₱{b.total}
                               </span>
-                              <span className="font-semibold text-forest-800/70">{footerNote}</span>
+                              {displayStatus === 'Confirmed' ? (
+                                <div className="flex flex-wrap items-center justify-end gap-2">
+                                  <span className="font-semibold text-forest-800/70">
+                                    {footerNote}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenBookingPass(b)}
+                                    className="min-h-[36px] sm:min-h-0 px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-[11px] sm:text-xs font-extrabold shadow-sm transition cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                                  >
+                                    <Ticket className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Court Pass</span>
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="font-semibold text-forest-800/70">
+                                  {footerNote}
+                                </span>
+                              )}
                             </div>
                           </div>
                         );

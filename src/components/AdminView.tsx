@@ -519,10 +519,10 @@ export function AdminView({
   });
 
   return (
-    <section id="phase-admin" className="min-h-screen flex flex-col bg-cream-50 animate-fade-in">
+    <section id="phase-admin" className="min-h-screen flex flex-col bg-cream-50">
       {/* Header */}
       <header className="sticky top-0 z-40 bg-forest-800 text-cream-50 border-b border-forest-900 shadow-sm">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-13 sm:h-16 py-1 sm:py-2 flex items-center justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-3">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-13 sm:h-16 py-1 sm:py-2 flex items-center justify-between lg:grid lg:grid-cols-[1fr_auto_1fr] gap-2 sm:gap-3 animate-portal-header">
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <TCLogoMark className="h-7 sm:h-9 w-auto" label="The Courtside" />
             <span className="font-sans text-xs sm:text-sm font-bold text-cream-200/95 tracking-wide whitespace-nowrap">
@@ -636,7 +636,7 @@ export function AdminView({
         </div>
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-10">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-5 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-10 animate-portal-content">
         {/* TAB 1: OVERVIEW (Mobile shows KPIs & Chart FIRST, Queue below; Desktop keeps Left Queue + Right Workspace) */}
         {tab === 'overview' && (
           <div className="grid lg:grid-cols-12 gap-3 sm:gap-5 items-start">

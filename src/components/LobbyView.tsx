@@ -73,7 +73,7 @@ export function LobbyView({
     >
       {/* Midnight Court Navy Header Bar */}
       <header className="bg-forest-800 text-cream-50 border-b border-forest-900 shrink-0 sticky top-0 z-40">
-        <div className="desktop-16-9-rail px-3 sm:px-8 h-13 sm:h-14 lg:h-15 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="desktop-16-9-rail px-3 sm:px-8 h-13 sm:h-15 flex items-center justify-between gap-2 sm:gap-4 animate-portal-header">
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
@@ -148,7 +148,7 @@ export function LobbyView({
 
         <div className="relative z-10 desktop-16-9-rail w-full px-3 sm:px-8 py-3 sm:py-7 lg:py-4 grid md:grid-cols-12 gap-4 md:gap-8 lg:gap-10 items-center">
           {/* LEFT: Bold Heritage Headline, BOOK NOW CTA & 3 Snapshot Cards */}
-          <div className="md:col-span-6 space-y-3 lg:space-y-4">
+          <div className="md:col-span-6 space-y-3 lg:space-y-4 animate-portal-content">
             <div className="inline-flex items-center gap-2 text-forest-900/80 text-[11px] sm:text-xs font-bold tracking-[0.06em] uppercase max-w-full">
               <span className="w-5 h-[2px] rounded-full bg-tangerine-500 shrink-0" aria-hidden="true" />
               <span className="leading-tight">Open daily 4pm – 12am</span>
@@ -218,7 +218,7 @@ export function LobbyView({
           </div>
 
           {/* RIGHT: Static Paddle Backdrop + Read-Only Live Court Status Chart */}
-          <div className="md:col-span-6 relative flex items-center justify-center py-1 md:py-0 md:min-h-[330px] lg:min-h-[380px]">
+          <div className="md:col-span-6 relative flex items-center justify-center py-1 md:py-0 md:min-h-[330px] lg:min-h-[380px] animate-portal-depth-stagger">
             {/* Oversized Static Low-Opacity Paddle Backdrop */}
             <svg
               className="hidden sm:block absolute inset-0 m-auto h-[340px] md:h-[420px] lg:h-[470px] xl:h-[510px] w-auto opacity-[0.14] transform rotate-[18deg] pointer-events-none select-none"
@@ -423,7 +423,7 @@ export function LobbyView({
       </div>
 
       {/* Minimal Footer Bar with Location, Contact & Bottom-Right Admin Login */}
-      <footer className="border-t border-forest-800/10 bg-cream-200/80 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:py-3 px-3 sm:px-8 shrink-0">
+      <footer className="border-t border-forest-800/10 bg-cream-200/80 pt-2.5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:py-3 px-3 sm:px-8 shrink-0 animate-portal-footer">
         <div className="desktop-16-9-rail flex items-center justify-between gap-2.5 sm:gap-4 text-[11px] sm:text-xs text-forest-900/70 font-medium">
           <div className="min-w-0 flex flex-col md:flex-row md:items-center gap-0.5 md:gap-2.5">
             <span className="font-semibold text-forest-950/85 truncate">

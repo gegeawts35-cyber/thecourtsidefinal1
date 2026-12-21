@@ -3,6 +3,7 @@ import { AdminLoginView } from './components/AdminLoginView';
 import { InspectorModal, WalkInModal } from './components/AdminModals';
 import { AdminView } from './components/AdminView';
 import {
+  BookingPassModal,
   CalendarModal,
   CheckoutModal,
   PromoVoucherModal,
@@ -118,6 +119,7 @@ function JRCCApp() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [venueInfoOpen, setVenueInfoOpen] = useState(false);
   const [promoModalOpen, setPromoModalOpen] = useState(false);
+  const [bookingPassBooking, setBookingPassBooking] = useState<Booking | null>(null);
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [inspectedBooking, setInspectedBooking] = useState<Booking | null>(null);
   const [inspectorInitialEdit, setInspectorInitialEdit] = useState(false);
@@ -288,6 +290,7 @@ function JRCCApp() {
         setStampSummary(null);
         setPromoModalOpen(false);
         setLookupError(null);
+        setUserBookingsLoading(false);
         return { ok: true };
       }
       if (!silent) setUserBookingsLoading(true);
@@ -310,7 +313,7 @@ function JRCCApp() {
         }
         return { ok: false, error: message };
       } finally {
-        if (!silent && reqId === customerLookupReqIdRef.current) {
+        if (reqId === customerLookupReqIdRef.current) {
           setUserBookingsLoading(false);
         }
       }
@@ -378,6 +381,17 @@ function JRCCApp() {
       setPromoModalOpen(true);
     }
   }, [phase, customerTab, savedCustomer, stampSummary]);
+
+  // Keep open Court Pass preview synced with live booking updates; close if no longer Confirmed
+  useEffect(() => {
+    if (!bookingPassBooking) return;
+    const latest = userBookings.find((b) => b.id === bookingPassBooking.id);
+    if (!latest || latest.status !== 'Confirmed') {
+      setBookingPassBooking(null);
+    } else if (latest !== bookingPassBooking) {
+      setBookingPassBooking(latest);
+    }
+  }, [userBookings, bookingPassBooking]);
 
   // Fetch public venue whenever the selected date changes or when returning to public views
   useEffect(() => {
@@ -579,6 +593,7 @@ function JRCCApp() {
           }
           return false;
         });
+        setBookingPassBooking(null);
         setWalkInOpen(false);
         setInspectorInitialEdit(false);
         setInspectedBooking(null);
@@ -691,21 +706,30 @@ function JRCCApp() {
       savedCustomer.phone !== nextCustomer.phone ||
       savedCustomer.name.trim().toLowerCase() !== nextCustomer.name.trim().toLowerCase();
     if (isDifferentPlayer) {
-      setUserBookings([]);
+      setUserBookings([booking]);
       setStampSummary(null);
       setPromoModalOpen(false);
+      setBookingPassBooking(null);
       dismissedVoucherCodeRef.current = null;
+    } else {
+      setUserBookings((prev) => [booking, ...prev.filter((b) => b.id !== booking.id)]);
     }
     saveCustomerProfile({
       name: nextCustomer.name,
       phone: nextCustomer.phone,
       email: nextCustomer.email || '',
     });
+    // Mark fetch timestamp before updating savedCustomer/customerTab so the mount effect
+    // does not fire a competing silent lookup that supersedes this explicit refresh.
+    lastCustomerFetchRef.current = Date.now();
     setSavedCustomer(nextCustomer);
     setSelectedSlots([]);
     setCheckoutOpen(false);
     setCustomerTab('bookings');
-    await Promise.all([refreshPublicVenue(selectedDate), refreshCustomerBookings(nextCustomer)]);
+    await Promise.all([
+      refreshPublicVenue(selectedDate),
+      refreshCustomerBookings(nextCustomer, true),
+    ]);
     broadcastCourtsideSync();
     showToast(`Booking ${booking.id} submitted for owner verification!`);
   };
@@ -760,15 +784,20 @@ function JRCCApp() {
     }
   };
 
-  const handleSwitchCustomer = () => {
+  const handleCustomerLogout = () => {
+    const prevName = savedCustomer?.name;
     customerLookupReqIdRef.current += 1;
+    lastCustomerFetchRef.current = 0;
     saveCustomerProfile(null);
     setSavedCustomer(null);
     setUserBookings([]);
     setStampSummary(null);
     setPromoModalOpen(false);
+    setBookingPassBooking(null);
+    setUserBookingsLoading(false);
     dismissedVoucherCodeRef.current = null;
     setLookupError(null);
+    showToast(prevName ? `Logged out of ${prevName}.` : 'Logged out of your player account.');
   };
 
   const handlePassVoucherToAdmin = async () => {
@@ -1035,7 +1064,8 @@ function JRCCApp() {
             window.scrollTo(0, 0);
           }}
           onLookupBookings={handleLookupBookings}
-          onSwitchCustomer={handleSwitchCustomer}
+          onLogoutCustomer={handleCustomerLogout}
+          onOpenBookingPass={(booking) => setBookingPassBooking(booking)}
           onNotify={showToast}
         />
       )}
@@ -1232,6 +1262,12 @@ function JRCCApp() {
           }
           setPromoModalOpen(false);
         }}
+      />
+
+      <BookingPassModal
+        booking={bookingPassBooking}
+        onNotify={showToast}
+        onClose={() => setBookingPassBooking(null)}
       />
 
       <InspectorModal

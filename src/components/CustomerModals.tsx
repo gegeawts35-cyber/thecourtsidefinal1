@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
+  type Booking,
   type BookingSlot,
   type Court,
   type CustomerIdentity,
@@ -21,6 +22,7 @@ import {
   STAMP_GOAL,
   type WalletMethod,
 } from '../types';
+import { downloadConfirmedBookingPassPng } from '../lib/bookingPassImage';
 import {
   compressReceiptImage,
   formatDisplayDate,
@@ -1163,6 +1165,219 @@ export function PromoVoucherModal({
             className="tap-target w-full py-2.5 rounded-xl bg-cream-200 hover:bg-cream-300 disabled:opacity-50 text-forest-950 text-xs font-extrabold cursor-pointer"
           >
             {pendingClaim ? 'Done' : 'Close for Now'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Confirmed Booking Court Pass Preview & Download Modal ---------- */
+interface BookingPassModalProps {
+  booking: Booking | null;
+  onNotify: (msg: string) => void;
+  onClose: () => void;
+}
+
+export function BookingPassModal({ booking, onNotify, onClose }: BookingPassModalProps) {
+  const [downloading, setDownloading] = useState(false);
+
+  if (!booking || booking.status !== 'Confirmed') return null;
+
+  const sortedSlots = [...booking.slots].sort(
+    (a, b) => a.courtName.localeCompare(b.courtName) || a.hour - b.hour,
+  );
+
+  const handleDownloadPng = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadConfirmedBookingPassPng(booking);
+      onNotify(`Saved confirmed booking pass (${booking.id}).`);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Unable to save booking pass image. Please try again.',
+      );
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-forest-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={() => {
+        if (!downloading) onClose();
+      }}
+    >
+      <div
+        className="bg-cream-50 border border-forest-800/15 rounded-t-3xl sm:rounded-3xl max-w-md w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-float animate-fade-in"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="booking-pass-modal-title"
+      >
+        {/* Mobile grab handle */}
+        <div className="sm:hidden bg-forest-800 pt-2.5 flex justify-center shrink-0">
+          <div className="w-10 h-1 rounded-full bg-cream-200/40" />
+        </div>
+
+        {/* Navy Venue Header */}
+        <div className="bg-forest-800 text-cream-50 px-4 sm:px-5 py-3.5 sm:py-4 flex items-start justify-between gap-3 border-b-4 border-tangerine-500 shrink-0">
+          <div className="min-w-0">
+            <p className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-cream-50 leading-tight">
+              THE COURTSIDE
+            </p>
+            <h3
+              id="booking-pass-modal-title"
+              className="text-xs font-bold text-cream-200/95 mt-0.5"
+            >
+              Official Confirmed Booking Pass
+            </h3>
+            <p className="text-[11px] text-cream-200/75 mt-0.5 truncate">
+              Diversion Rd. Colon Prk. 6, Maasim, Sarangani Prov.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => {
+              if (!downloading) onClose();
+            }}
+            className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 text-cream-50 flex items-center justify-center shrink-0 cursor-pointer transition"
+            aria-label="Close booking pass preview"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Pass Preview Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 bg-white">
+          {/* Confirmed Verification Strip */}
+          <div className="bg-sage-100 border border-sage-500/35 rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 text-[11.5px] sm:text-xs font-extrabold text-sage-600">
+              <span className="w-5 h-5 rounded-full bg-sage-600 text-white inline-flex items-center justify-center shrink-0">
+                <Check className="w-3 h-3 stroke-[3]" />
+              </span>
+              <span>CONFIRMED · READY FOR CHECK-IN</span>
+            </span>
+            <span className="font-mono font-extrabold text-xs sm:text-sm text-forest-950 tabular-nums">
+              {booking.id}
+            </span>
+          </div>
+
+          {/* Player & Play Date */}
+          <div className="grid grid-cols-2 gap-3 pb-3.5 border-b border-forest-800/10">
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-bold text-forest-800/60">Player</p>
+              <p className="font-bold text-sm sm:text-[15px] text-forest-950 leading-snug break-words mt-0.5">
+                {booking.playerName}
+              </p>
+              <p className="font-mono text-xs font-semibold text-forest-800/75 tabular-nums mt-0.5">
+                {booking.phone}
+              </p>
+            </div>
+            <div className="text-right min-w-0">
+              <p className="text-[10.5px] font-bold text-forest-800/60">Play Date</p>
+              <p className="font-display font-extrabold text-sm sm:text-[15px] text-forest-950 leading-snug mt-0.5">
+                {formatDisplayDate(booking.date)}
+              </p>
+              <p className="text-xs font-semibold text-forest-800/70 tabular-nums mt-0.5">
+                {sortedSlots.length} hour{sortedSlots.length === 1 ? '' : 's'} reserved
+              </p>
+            </div>
+          </div>
+
+          {/* Reserved Schedule Slots */}
+          <div className="space-y-2">
+            <p className="text-[10.5px] font-bold text-forest-800/60">
+              Reserved Courts &amp; Schedule
+            </p>
+            <div className="space-y-1.5">
+              {sortedSlots.map((slot) => (
+                <div
+                  key={`${booking.id}-${slot.courtId}-${slot.hour}`}
+                  className="bg-cream-50 border border-forest-800/10 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs sm:text-[13px]"
+                >
+                  <div className="min-w-0 truncate">
+                    <span className="font-extrabold text-forest-950">{slot.courtName}</span>
+                    <span className="text-forest-800/70 font-semibold">
+                      {' · '}
+                      {formatHourRange(slot.hour)}
+                    </span>
+                  </div>
+                  <span className="font-mono font-extrabold text-forest-800 tabular-nums shrink-0">
+                    ₱{slot.rate}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {booking.notes?.trim() && (
+            <div className="bg-tangerine-50 border border-tangerine-200 rounded-xl px-3.5 py-2 text-xs text-forest-950">
+              <span className="font-bold">Notes: </span>
+              <span>{booking.notes.trim()}</span>
+            </div>
+          )}
+
+          {/* Perforated Payment Breakdown */}
+          <div className="pt-3.5 border-t border-dashed border-forest-800/20 space-y-1.5 text-xs tabular-nums">
+            <div className="flex items-center justify-between text-forest-800/75">
+              <span>Payment Method</span>
+              <span className="font-bold text-forest-950">{booking.paymentMethod}</span>
+            </div>
+            <div className="flex items-center justify-between text-forest-800/75">
+              <span>Court Subtotal</span>
+              <span className="font-mono font-bold text-forest-950">₱{booking.subtotal}</span>
+            </div>
+            {Number(booking.systemFee) > 0 && (
+              <div className="flex items-center justify-between text-forest-800/75">
+                <span>System Usage Fee</span>
+                <span className="font-mono font-bold text-forest-950">₱{booking.systemFee}</span>
+              </div>
+            )}
+            <div className="pt-2 border-t border-forest-800/10 flex items-baseline justify-between">
+              <span className="font-display font-extrabold text-sm text-forest-950">
+                Total Paid
+              </span>
+              <span className="font-display font-extrabold text-lg text-forest-800">
+                ₱{booking.total}
+              </span>
+            </div>
+          </div>
+
+          {/* Check-in Guidance */}
+          <div className="bg-cream-50 border border-forest-800/10 rounded-xl px-3.5 py-2.5 text-[11px] text-forest-800/80 space-y-0.5">
+            <p className="font-bold text-forest-950">
+              Show this confirmed pass to the court admin upon arrival.
+            </p>
+            <p className="tabular-nums">
+              Arrive 10 mins early · Booked {formatExactDateTime(booking.createdAt)}
+            </p>
+          </div>
+        </div>
+
+        {/* Fixed Thumb-Zone Bottom Action Bar */}
+        <div className="shrink-0 bg-cream-50 border-t border-forest-800/10 px-4 sm:px-5 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] flex items-center gap-2">
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={onClose}
+            className="tap-target px-4 py-2.5 rounded-xl bg-cream-200 hover:bg-cream-300 disabled:opacity-50 text-forest-950 text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            disabled={downloading}
+            onClick={() => {
+              void handleDownloadPng();
+            }}
+            className="tap-target flex-1 px-4 py-2.5 rounded-xl bg-tangerine-500 hover:bg-tangerine-600 disabled:opacity-60 text-white text-xs sm:text-sm font-extrabold shadow-tangerine transition cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            <span>{downloading ? 'Saving PNG...' : 'Download Pass (PNG)'}</span>
           </button>
         </div>
       </div>

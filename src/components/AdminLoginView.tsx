@@ -33,14 +33,14 @@ export function AdminLoginView({
   return (
     <section
       id="phase-admin-login"
-      className="min-h-screen desktop-fit-screen flex flex-col lg:grid lg:grid-cols-12 bg-cream-50 animate-fade-in"
+      className="min-h-screen desktop-fit-screen flex flex-col lg:grid lg:grid-cols-12 bg-cream-50"
     >
       {/* LEFT HALF: Athletic Navy Showcase (Compact on phones so sign-in sits above the fold) */}
       <div className="lg:col-span-6 bg-forest-900 text-cream-50 relative overflow-hidden flex flex-col p-3 sm:p-8 lg:p-10 xl:p-14 lg:overflow-y-auto">
         <div className="absolute inset-0 court-lines-bg opacity-20 pointer-events-none" />
         <div className="hidden lg:block absolute -bottom-24 -right-24 w-72 h-72 rounded-full border-[28px] border-cream-200/5 pointer-events-none" />
 
-        <div className="relative z-10 w-full max-w-xl mx-auto flex-1 flex flex-col justify-between">
+        <div className="relative z-10 w-full max-w-xl mx-auto flex-1 flex flex-col justify-between animate-portal-content">
           <div className="flex items-center justify-between gap-2 sm:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <CourtsideFullLogo className="h-7 sm:h-11 lg:h-12 w-auto shrink-0" alt="The Courtside" />
@@ -126,7 +126,7 @@ export function AdminLoginView({
 
       {/* RIGHT HALF: Email/Username + Password Sign-In Card */}
       <div className="lg:col-span-6 bg-cream-100 flex items-center justify-center p-3 sm:p-8 lg:p-10 xl:p-14 flex-1 lg:overflow-y-auto">
-        <div className="w-full max-w-md glass-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-soft space-y-4 sm:space-y-6">
+        <div className="w-full max-w-md glass-white rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-soft space-y-4 sm:space-y-6 animate-portal-depth-stagger">
           <div className="text-center space-y-1 sm:space-y-1.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-forest-100 text-forest-800 text-[10px] sm:text-[11px] font-bold">
               <Lock className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
