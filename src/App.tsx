@@ -77,8 +77,42 @@ import {
 
 function JRCCApp() {
   const [phase, setPhase] = useState<Phase>('lobby');
+  const [portalLeaving, setPortalLeaving] = useState(false);
   const [customerTab, setCustomerTab] = useState<CustomerTab>('book');
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
+  const portalTransitionTimerRef = useRef<number | null>(null);
+  const portalPhaseRef = useRef<Phase>(phase);
+  portalPhaseRef.current = phase;
+
+  useEffect(() => {
+    return () => {
+      if (portalTransitionTimerRef.current !== null) {
+        window.clearTimeout(portalTransitionTimerRef.current);
+        portalTransitionTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  const navigatePortal = useCallback((nextPhase: Phase, onBeforeCommit?: () => void) => {
+    if (portalTransitionTimerRef.current !== null) {
+      window.clearTimeout(portalTransitionTimerRef.current);
+      portalTransitionTimerRef.current = null;
+    }
+    if (portalPhaseRef.current === nextPhase) {
+      setPortalLeaving(false);
+      onBeforeCommit?.();
+      window.scrollTo(0, 0);
+      return;
+    }
+    setPortalLeaving(true);
+    portalTransitionTimerRef.current = window.setTimeout(() => {
+      portalTransitionTimerRef.current = null;
+      onBeforeCommit?.();
+      setPhase(nextPhase);
+      setPortalLeaving(false);
+      window.scrollTo(0, 0);
+    }, 150);
+  }, []);
 
   // Admin auth state (Email/Username + Password via Express API)
   const [adminToken, setAdminToken] = useState<string | null>(() => getSavedAdminToken());
@@ -618,9 +652,9 @@ function JRCCApp() {
       setAdminToken(token);
       setCurrentAdmin(admin);
       setAdminViewPreference(true);
-      setAdminTab('overview');
-      setPhase('admin');
-      window.scrollTo(0, 0);
+      navigatePortal('admin', () => {
+        setAdminTab('overview');
+      });
       showToast(`Signed in as ${admin.name}.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Invalid credentials.';
@@ -632,23 +666,28 @@ function JRCCApp() {
 
   const handleAdminLogout = async () => {
     adminOverviewReqIdRef.current += 1;
-    lastAdminFetchRef.current = 0;
+    lastAdminFetchRef.current = Date.now();
     const tokenToRevoke = adminToken;
     setAdminViewPreference(false);
     setSavedAdminToken(null);
-    setAdminToken(null);
-    setCurrentAdmin(null);
-    setAdminBookings([]);
-    setAllBlocks([]);
-    setAdmins([]);
-    setCustomers([]);
-    setPromoClaims([]);
-    setInspectedBooking(null);
-    setInspectorInitialEdit(false);
-    setWalkInOpen(false);
-    receiptCacheRef.current.clear();
+    const clearAdminState = () => {
+      lastAdminFetchRef.current = 0;
+      setAdminToken(null);
+      setCurrentAdmin(null);
+      setAdminBookings([]);
+      setAllBlocks([]);
+      setAdmins([]);
+      setCustomers([]);
+      setPromoClaims([]);
+      setInspectedBooking(null);
+      setInspectorInitialEdit(false);
+      setWalkInOpen(false);
+      receiptCacheRef.current.clear();
+    };
     if (phase === 'admin') {
-      setPhase('lobby');
+      navigatePortal('lobby', clearAdminState);
+    } else {
+      clearAdminState();
     }
     await adminLogoutApi(tokenToRevoke).catch(() => {});
     await refreshPublicVenue(selectedDate);
@@ -982,7 +1021,10 @@ function JRCCApp() {
   const rateLabel = formatRateRange(courts);
 
   return (
-    <div className="min-h-screen bg-cream-50 text-forest-900">
+    <div
+      className="min-h-screen bg-cream-50 text-forest-900"
+      data-portal-leaving={portalLeaving ? 'true' : undefined}
+    >
       {phase === 'lobby' && (
         <LobbyView
           courts={courts}
@@ -991,26 +1033,26 @@ function JRCCApp() {
           todayLocks={todayLocks}
           myActiveCount={myActiveCount}
           onEnterBook={() => {
-            setCustomerTab('book');
-            setPhase('customer');
-            window.scrollTo(0, 0);
+            navigatePortal('customer', () => {
+              setCustomerTab('book');
+            });
           }}
           onEnterSchedule={() => {
-            setCustomerTab('bookings');
-            setPhase('customer');
-            window.scrollTo(0, 0);
+            navigatePortal('customer', () => {
+              setCustomerTab('bookings');
+            });
           }}
           onOpenVenueInfo={() => setVenueInfoOpen(true)}
           onOpenAdminLogin={() => {
             setAuthError(null);
             if (currentAdmin) {
-              setAdminViewPreference(true);
-              setAdminTab('overview');
-              setPhase('admin');
+              navigatePortal('admin', () => {
+                setAdminViewPreference(true);
+                setAdminTab('overview');
+              });
             } else {
-              setPhase('admin-login');
+              navigatePortal('admin-login');
             }
-            window.scrollTo(0, 0);
           }}
         />
       )}
@@ -1024,8 +1066,7 @@ function JRCCApp() {
           errorMessage={authError}
           onLoginSubmit={handleAdminLogin}
           onBackToLobby={() => {
-            setPhase('lobby');
-            window.scrollTo(0, 0);
+            navigatePortal('lobby');
           }}
         />
       )}
@@ -1060,8 +1101,7 @@ function JRCCApp() {
           onPassVoucherToAdmin={handlePassVoucherToAdmin}
           onRefreshSchedule={handleRefreshCustomer}
           onBackToLobby={() => {
-            setPhase('lobby');
-            window.scrollTo(0, 0);
+            navigatePortal('lobby');
           }}
           onLookupBookings={handleLookupBookings}
           onLogoutCustomer={handleCustomerLogout}

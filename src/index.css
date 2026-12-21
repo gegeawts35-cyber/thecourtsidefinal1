@@ -134,20 +134,29 @@ select:focus-visible {
 }
 
 /* Formal portal switch transitions (zero transform on root <section> / <header>;
-   fill-mode: backwards releases transform immediately at 350ms so sticky/fixed bars stay intact) */
+   fill-mode: backwards on entrance releases transform immediately after reveal so sticky/fixed bars stay intact) */
 @keyframes portalHeaderFade {
   from {
-    opacity: 0.45;
+    opacity: 0.35;
   }
   to {
     opacity: 1;
   }
 }
 
+@keyframes portalHeaderExit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
 @keyframes portalDepthReveal {
   from {
     opacity: 0;
-    transform: scale(0.975) translateY(10px);
+    transform: scale(0.96) translateY(16px);
   }
   to {
     opacity: 1;
@@ -155,7 +164,18 @@ select:focus-visible {
   }
 }
 
-@keyframes portalFooterFade {
+@keyframes portalDepthExit {
+  from {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.985) translateY(-6px);
+  }
+}
+
+@keyframes portalSoftFadeIn {
   from {
     opacity: 0;
   }
@@ -164,31 +184,71 @@ select:focus-visible {
   }
 }
 
+@keyframes portalSoftFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 .animate-portal-header {
-  animation: portalHeaderFade 0.26s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: portalHeaderFade 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-portal-content {
-  animation: portalDepthReveal 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: portalDepthReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   transform-origin: center top;
 }
 
 .animate-portal-depth-stagger {
-  animation: portalDepthReveal 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.085s backwards;
+  animation: portalDepthReveal 0.38s cubic-bezier(0.22, 1, 0.36, 1) 0.11s backwards;
   transform-origin: center top;
 }
 
 .animate-portal-footer {
-  animation: portalFooterFade 0.32s cubic-bezier(0.22, 1, 0.36, 1) 0.09s backwards;
+  animation: portalSoftFadeIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.11s backwards;
 }
 
+[data-portal-leaving="true"] .animate-portal-header {
+  animation: portalHeaderExit 0.15s ease-out forwards;
+  pointer-events: none;
+}
+
+[data-portal-leaving="true"] .animate-portal-content,
+[data-portal-leaving="true"] .animate-portal-depth-stagger {
+  animation: portalDepthExit 0.15s cubic-bezier(0.4, 0, 1, 1) forwards;
+  transform-origin: center top;
+  pointer-events: none;
+}
+
+[data-portal-leaving="true"] .animate-portal-footer {
+  animation: portalSoftFadeOut 0.15s ease-out forwards;
+  pointer-events: none;
+}
+
+/* Under reduced motion, remove spatial movement (scale/translate) while preserving a gentle opacity cross-fade */
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in,
-  .animate-portal-header,
-  .animate-portal-content,
-  .animate-portal-depth-stagger,
+  .animate-fade-in {
+    animation: portalSoftFadeIn 0.2s ease-out forwards;
+  }
+  .animate-portal-header {
+    animation: portalHeaderFade 0.24s ease-out backwards;
+  }
+  .animate-portal-content {
+    animation: portalSoftFadeIn 0.3s ease-out backwards;
+  }
+  .animate-portal-depth-stagger {
+    animation: portalSoftFadeIn 0.3s ease-out 0.08s backwards;
+  }
   .animate-portal-footer {
-    animation: none !important;
+    animation: portalSoftFadeIn 0.28s ease-out 0.08s backwards;
+  }
+  [data-portal-leaving="true"] .animate-portal-content,
+  [data-portal-leaving="true"] .animate-portal-depth-stagger,
+  [data-portal-leaving="true"] .animate-portal-footer {
+    animation: portalSoftFadeOut 0.15s ease-out forwards;
   }
 }
 
