@@ -196,10 +196,25 @@ export function hashPassword(password: string, salt?: string): { salt: string; h
 }
 
 export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
-  const computed = crypto.scryptSync(password, salt, 64);
-  const expected = Buffer.from(expectedHash, 'hex');
-  if (computed.length !== expected.length) return false;
-  return crypto.timingSafeEqual(computed, expected);
+  if (
+    typeof password !== 'string' ||
+    typeof salt !== 'string' ||
+    typeof expectedHash !== 'string' ||
+    !salt ||
+    !expectedHash ||
+    expectedHash.length % 2 !== 0 ||
+    !/^[0-9a-f]+$/i.test(expectedHash)
+  ) {
+    return false;
+  }
+  try {
+    const computed = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHash, 'hex');
+    if (computed.length !== expected.length) return false;
+    return crypto.timingSafeEqual(computed, expected);
+  } catch {
+    return false;
+  }
 }
 
 export function normalizePHMobile(raw: string): string {
@@ -362,6 +377,65 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
         dirty.add('customers');
       }
     }
+  }
+
+  // Ensure every online booking account is represented in the Customer Directory
+  // so no unlisted or orphan test accounts can hide outside Admin monitoring.
+  const directoryKeys = new Set<string>(
+    parsed.customers
+      .filter((c) => c.normalizedPhone && normalizeName(c.name))
+      .map((c) => `${c.normalizedPhone}|${normalizeName(c.name)}`),
+  );
+
+  for (const b of parsed.bookings) {
+    if (b.isWalkIn) continue;
+    const trimmedName = String(b.playerName || '').trim().slice(0, 100);
+    const digits = b.normalizedPhone || normalizePHMobile(b.phone || '');
+    if (!trimmedName || digits.length !== 10 || !digits.startsWith('9')) continue;
+    const key = `${digits}|${normalizeName(trimmedName)}`;
+    if (directoryKeys.has(key)) continue;
+
+    const matchingBookings = parsed.bookings.filter(
+      (other) =>
+        !other.isWalkIn &&
+        (other.normalizedPhone || normalizePHMobile(other.phone || '')) === digits &&
+        normalizeName(other.playerName) === normalizeName(trimmedName),
+    );
+    const earnedStamps = Math.min(
+      10,
+      matchingBookings.filter((other) => Boolean(other.stampAwarded)).length,
+    );
+    const emailFromBooking =
+      matchingBookings.find((other) => typeof other.email === 'string' && other.email.trim())
+        ?.email || '';
+    const earliestCreated =
+      matchingBookings
+        .map((other) => other.createdAt)
+        .filter(Boolean)
+        .sort()[0] || new Date().toISOString();
+    const latestUpdated =
+      matchingBookings
+        .map((other) => other.updatedAt || other.createdAt)
+        .filter(Boolean)
+        .sort()
+        .slice(-1)[0] || earliestCreated;
+
+    parsed.customers.unshift({
+      id: `cus_${crypto.randomBytes(6).toString('hex')}`,
+      name: trimmedName,
+      phone: formatPHMobile(digits),
+      normalizedPhone: digits,
+      email: emailFromBooking,
+      stamps: earnedStamps,
+      totalRedeemed: 0,
+      createdAt: earliestCreated,
+      updatedAt: latestUpdated,
+    });
+    directoryKeys.add(key);
+    dirty.add('customers');
+  }
+
+  for (const c of parsed.customers) {
     if (typeof c.stamps !== 'number' || !Number.isFinite(c.stamps)) {
       c.stamps = 0;
       dirty.add('customers');
@@ -379,6 +453,23 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
       c.activeVoucherCode = `JRCC-GOLD-${Date.now().toString(36).slice(-4).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
       c.activeVoucherCreatedAt = new Date().toISOString();
       dirty.add('customers');
+    }
+  }
+
+  for (const a of parsed.admins) {
+    if (typeof a.username === 'string') {
+      const normUser = a.username.trim().toLowerCase().replace(/^@+/, '');
+      if (normUser && normUser !== a.username) {
+        a.username = normUser;
+        dirty.add('admins');
+      }
+    }
+    if (typeof a.email === 'string') {
+      const normEmail = a.email.trim().toLowerCase();
+      if (normEmail && normEmail !== a.email) {
+        a.email = normEmail;
+        dirty.add('admins');
+      }
     }
   }
 
@@ -675,6 +766,17 @@ export async function getBookingReceipt(bookingId: string): Promise<string | nul
   }
   const raw = await redisClient.get<string>(receiptRedisKey(bookingId));
   return typeof raw === 'string' && raw.length > 0 ? raw : null;
+}
+
+export async function deleteBookingReceipts(bookingIds: string[]): Promise<void> {
+  if (!redisClient || bookingIds.length === 0) return;
+  const CHUNK_SIZE = 50;
+  for (let i = 0; i < bookingIds.length; i += CHUNK_SIZE) {
+    const keys = bookingIds.slice(i, i + CHUNK_SIZE).map((id) => receiptRedisKey(id));
+    if (keys.length > 0) {
+      await redisClient.del(...keys);
+    }
+  }
 }
 
 async function hydrateReceiptsFromRedis(bookings: BookingRecord[]): Promise<void> {

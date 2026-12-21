@@ -23,6 +23,7 @@ import {
   clearLocalSessionsForAdmin,
   clearLoginRateLimit,
   deleteAdminSession,
+  deleteBookingReceipts,
   formatPHMobile,
   getAdminSession,
   getBookingReceipt,
@@ -603,6 +604,17 @@ export function createApiApp(): Express {
       }
 
       const store = await loadStore({ includeReceipts: false });
+      const matchedCustomer = findIsolatedCustomer(store, rawName, digits);
+      if (!matchedCustomer) {
+        res.json({
+          registered: false,
+          bookings: [],
+          stampSummary: null,
+          customerProfile: null,
+        });
+        return;
+      }
+
       const matches = store.bookings
         .filter(
           (b) =>
@@ -628,18 +640,81 @@ export function createApiApp(): Express {
           updatedAt: b.updatedAt,
         }));
 
-      const matchedCustomer = findIsolatedCustomer(store, rawName, digits);
-      const stampSummary = await buildCustomerStampSummary(store, rawName, digits);
+      const stampSummary = await buildCustomerStampSummary(store, matchedCustomer.name, digits);
       res.json({
+        registered: true,
         bookings: matches,
         stampSummary,
-        customerProfile: matchedCustomer
-          ? {
-              name: matchedCustomer.name,
-              phone: matchedCustomer.normalizedPhone,
-              email: matchedCustomer.email || '',
-            }
-          : null,
+        customerProfile: {
+          name: matchedCustomer.name,
+          phone: matchedCustomer.normalizedPhone,
+          email: matchedCustomer.email || '',
+        },
+      });
+    }),
+  );
+
+  // ---------- Customer Self-Registration into Customer Directory ----------
+  app.post(
+    '/api/customer/register',
+    asyncHandler(async (req, res) => {
+      const name = String(req.body?.name || '').trim().slice(0, 100);
+      const digits = normalizePHMobile(String(req.body?.phone || ''));
+      const email = String(req.body?.email || '').trim().slice(0, 120);
+
+      if (!name || digits.length !== 10 || !digits.startsWith('9')) {
+        res
+          .status(400)
+          .json({ error: 'Enter your full name and a valid 10-digit PH mobile number.' });
+        return;
+      }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ error: 'Enter a valid email address or leave it blank.' });
+        return;
+      }
+
+      const store = await loadStore({ includeReceipts: false });
+      const customer = upsertCustomer(store, name, digits, email);
+      await saveStore(store, ['customers']);
+
+      const targetName = normalizeName(customer.name);
+      const matches = store.bookings
+        .filter(
+          (b) =>
+            !b.isWalkIn &&
+            b.normalizedPhone === digits &&
+            normalizeName(b.playerName) === targetName,
+        )
+        .map((b) => ({
+          id: b.id,
+          playerName: b.playerName,
+          phone: b.phone,
+          email: b.email,
+          notes: b.notes,
+          date: b.date,
+          slots: b.slots,
+          subtotal: b.subtotal,
+          systemFee: b.systemFee,
+          total: b.total,
+          paymentMethod: b.paymentMethod,
+          status: b.status,
+          isWalkIn: b.isWalkIn,
+          stampAwarded: Boolean(b.stampAwarded),
+          receiptData: '',
+          createdAt: b.createdAt,
+          updatedAt: b.updatedAt,
+        }));
+
+      const stampSummary = await buildCustomerStampSummary(store, customer.name, digits);
+      res.status(201).json({
+        registered: true,
+        bookings: matches,
+        stampSummary,
+        customerProfile: {
+          name: customer.name,
+          phone: customer.normalizedPhone,
+          email: customer.email || '',
+        },
       });
     }),
   );
@@ -720,6 +795,7 @@ export function createApiApp(): Express {
       }
 
       const identifier = String(req.body?.identifier || '').trim().toLowerCase();
+      const usernameIdentifier = identifier.replace(/^@+/, '');
       const password = String(req.body?.password || '');
 
       if (!identifier || !password) {
@@ -729,7 +805,9 @@ export function createApiApp(): Express {
 
       const store = await loadStore({ includeReceipts: false });
       const account = store.admins.find(
-        (a) => a.email.toLowerCase() === identifier || a.username.toLowerCase() === identifier,
+        (a) =>
+          a.email.toLowerCase() === identifier ||
+          a.username.toLowerCase() === usernameIdentifier,
       );
       if (!account || !verifyPassword(password, account.passwordSalt, account.passwordHash)) {
         await recordFailedLogin(clientIp);
@@ -975,7 +1053,18 @@ export function createApiApp(): Express {
       booking.paymentMethod = nextMethod;
       booking.updatedAt = new Date().toISOString();
 
-      await saveStore(store, ['bookings']);
+      const dirtyKeys: Array<'bookings' | 'customers'> = ['bookings'];
+      if (
+        !booking.isWalkIn &&
+        booking.normalizedPhone &&
+        booking.normalizedPhone.length === 10 &&
+        booking.normalizedPhone.startsWith('9')
+      ) {
+        upsertCustomer(store, booking.playerName, booking.normalizedPhone, booking.email || '');
+        dirtyKeys.push('customers');
+      }
+
+      await saveStore(store, dirtyKeys);
       res.json({ booking });
     }),
   );
@@ -1231,18 +1320,25 @@ export function createApiApp(): Express {
     '/api/admin/admins',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const username = String(req.body?.username || '')
+      const session = req.adminSession!;
+      const rawUsername = String(req.body?.username || '')
         .trim()
         .toLowerCase()
-        .replace(/[^a-z0-9._-]/g, '');
+        .replace(/^@+/, '');
       const email = String(req.body?.email || '').trim().toLowerCase();
       const name = String(req.body?.name || '').trim().slice(0, 100);
       const password = String(req.body?.password || '');
-      const role = req.body?.role === 'owner' ? 'owner' : 'staff';
+      const requestedRole = req.body?.role === 'owner' ? 'owner' : 'staff';
 
-      if (!username || username.length < 3) {
+      if (requestedRole === 'owner' && session.role !== 'owner') {
+        res.status(403).json({ error: 'Only an owner account can create another owner admin.' });
+        return;
+      }
+
+      if (!/^[a-z0-9._-]{3,40}$/.test(rawUsername)) {
         res.status(400).json({
-          error: 'Username must be at least 3 characters (letters, numbers, . _ -).',
+          error:
+            'Username must be 3–40 characters using only letters, numbers, dots (.), underscores (_), or hyphens (-) with no spaces.',
         });
         return;
       }
@@ -1260,7 +1356,11 @@ export function createApiApp(): Express {
       }
 
       const store = await loadStore({ includeReceipts: false });
-      if (store.admins.some((a) => a.username === username || a.email === email)) {
+      if (
+        store.admins.some(
+          (a) => a.username.toLowerCase() === rawUsername || a.email.toLowerCase() === email,
+        )
+      ) {
         res.status(409).json({ error: 'An admin with that username or email already exists.' });
         return;
       }
@@ -1268,10 +1368,10 @@ export function createApiApp(): Express {
       const cred = hashPassword(password);
       const admin: AdminAccountRecord = {
         id: `adm_${crypto.randomBytes(6).toString('hex')}`,
-        username,
+        username: rawUsername,
         email,
         name,
-        role,
+        role: requestedRole,
         passwordSalt: cred.salt,
         passwordHash: cred.hash,
         createdAt: new Date().toISOString(),
@@ -1295,6 +1395,10 @@ export function createApiApp(): Express {
       }
       if (target.id === session.adminId) {
         res.status(400).json({ error: 'You cannot remove the account you are signed in with.' });
+        return;
+      }
+      if (target.role === 'owner' && session.role !== 'owner') {
+        res.status(403).json({ error: 'Only an owner account can remove another owner admin.' });
         return;
       }
       if (target.role === 'owner' && store.admins.filter((a) => a.role === 'owner').length <= 1) {
@@ -1324,10 +1428,7 @@ export function createApiApp(): Express {
       const hasUsernameInput =
         typeof req.body?.username === 'string' && req.body.username.trim().length > 0;
       const newUsername = hasUsernameInput
-        ? req.body.username
-            .trim()
-            .toLowerCase()
-            .replace(/[^a-z0-9._-]/g, '')
+        ? req.body.username.trim().toLowerCase().replace(/^@+/, '')
         : '';
       const newEmail =
         typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -1336,9 +1437,10 @@ export function createApiApp(): Express {
         res.status(400).json({ error: 'Current password is incorrect.' });
         return;
       }
-      if (hasUsernameInput && newUsername.length < 3) {
+      if (hasUsernameInput && !/^[a-z0-9._-]{3,40}$/.test(newUsername)) {
         res.status(400).json({
-          error: 'Username must be at least 3 characters (letters, numbers, . _ -).',
+          error:
+            'Username must be 3–40 characters using only letters, numbers, dots (.), underscores (_), or hyphens (-) with no spaces.',
         });
         return;
       }
@@ -1346,11 +1448,17 @@ export function createApiApp(): Express {
         res.status(400).json({ error: 'Enter a valid email address.' });
         return;
       }
-      if (newEmail && store.admins.some((a) => a.id !== acc.id && a.email === newEmail)) {
+      if (
+        newEmail &&
+        store.admins.some((a) => a.id !== acc.id && a.email.toLowerCase() === newEmail)
+      ) {
         res.status(409).json({ error: 'That email is already used by another admin.' });
         return;
       }
-      if (newUsername && store.admins.some((a) => a.id !== acc.id && a.username === newUsername)) {
+      if (
+        newUsername &&
+        store.admins.some((a) => a.id !== acc.id && a.username.toLowerCase() === newUsername)
+      ) {
         res.status(409).json({ error: 'That username is already used by another admin.' });
         return;
       }
@@ -1409,17 +1517,33 @@ export function createApiApp(): Express {
     requireAdmin,
     asyncHandler(async (req, res) => {
       const store = await loadStore({ includeReceipts: false });
-      const exists = store.customers.some((c) => c.id === req.params.id);
-      if (!exists) {
+      const target = store.customers.find((c) => c.id === req.params.id);
+      if (!target) {
         res.status(404).json({ error: 'Customer not found.' });
         return;
       }
+
+      const targetName = normalizeName(target.name);
+      const targetPhone = target.normalizedPhone || normalizePHMobile(target.phone || '');
+      const deletedBookingIds: string[] = [];
+
+      store.bookings = store.bookings.filter((b) => {
+        const bookingPhone = b.normalizedPhone || normalizePHMobile(b.phone || '');
+        const isTargetBooking =
+          !b.isWalkIn && bookingPhone === targetPhone && normalizeName(b.playerName) === targetName;
+        if (isTargetBooking) {
+          deletedBookingIds.push(b.id);
+          return false;
+        }
+        return true;
+      });
+
       store.customers = store.customers.filter((c) => c.id !== req.params.id);
-      store.promoClaims = store.promoClaims.filter(
-        (p) => !(p.customerId === req.params.id && p.status === 'Pending'),
-      );
-      await saveStore(store, ['customers', 'promoClaims']);
-      res.json({ ok: true });
+      store.promoClaims = store.promoClaims.filter((p) => p.customerId !== req.params.id);
+
+      await deleteBookingReceipts(deletedBookingIds);
+      await saveStore(store, ['customers', 'bookings', 'promoClaims']);
+      res.json({ ok: true, deletedBookingsCount: deletedBookingIds.length });
     }),
   );
 

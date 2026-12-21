@@ -171,12 +171,25 @@ export function submitCustomerBookingApi(payload: {
 
 export function lookupCustomerBookingsApi(name: string, phone: string) {
   return apiFetch<{
+    registered: boolean;
     bookings: Booking[];
-    stampSummary: CustomerStampSummary;
+    stampSummary: CustomerStampSummary | null;
     customerProfile?: { name: string; phone: string; email: string } | null;
   }>('/api/customer/bookings', {
     method: 'POST',
     body: JSON.stringify({ name, phone }),
+  });
+}
+
+export function registerCustomerApi(name: string, phone: string, email = '') {
+  return apiFetch<{
+    registered: true;
+    bookings: Booking[];
+    stampSummary: CustomerStampSummary;
+    customerProfile: { name: string; phone: string; email: string };
+  }>('/api/customer/register', {
+    method: 'POST',
+    body: JSON.stringify({ name, phone, email }),
   });
 }
 
@@ -372,7 +385,7 @@ export function addCustomerApi(
 }
 
 export function removeCustomerApi(token: string | null | undefined, customerId: string) {
-  return apiFetch<{ ok: boolean }>(
+  return apiFetch<{ ok: boolean; deletedBookingsCount?: number }>(
     `/api/admin/customers/${encodeURIComponent(customerId)}`,
     { method: 'DELETE' },
     token,

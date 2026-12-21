@@ -205,14 +205,6 @@ export function AdminLoginView({
               {authLoading ? 'Signing in...' : 'Sign In to Admin Dashboard'}
             </button>
           </form>
-
-          <div className="pt-2 border-t border-forest-800/10 text-center space-y-1">
-            <p className="text-[11px] text-forest-800/65">
-              Default credentials can be changed in <strong>Setup</strong> or via{' '}
-              <span className="font-mono">ADMIN_EMAIL</span> /{' '}
-              <span className="font-mono">ADMIN_PASSWORD</span> environment secrets.
-            </p>
-          </div>
         </div>
       </div>
     </section>

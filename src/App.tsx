@@ -33,6 +33,7 @@ import {
   getSavedCustomerProfile,
   lookupCustomerBookingsApi,
   passVoucherToAdminApi,
+  registerCustomerApi,
   removeAdminApi,
   removeBlockApi,
   removeCourtApi,
@@ -78,6 +79,8 @@ import {
 
 function JRCCApp() {
   const [phase, setPhase] = useState<Phase>('lobby');
+  const phaseRef = useRef<Phase>(phase);
+  phaseRef.current = phase;
   const [portalLeaving, setPortalLeaving] = useState(false);
   const [customerTab, setCustomerTab] = useState<CustomerTab>('book');
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
@@ -131,6 +134,11 @@ function JRCCApp() {
   const [userBookingsLoading, setUserBookingsLoading] = useState(false);
   const [refreshingCustomer, setRefreshingCustomer] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [pendingCustomerRegistration, setPendingCustomerRegistration] = useState<{
+    name: string;
+    phone: string;
+  } | null>(null);
+  const [registeringCustomer, setRegisteringCustomer] = useState(false);
 
   // Public venue state
   const [courts, setCourts] = useState<Court[]>([]);
@@ -335,12 +343,31 @@ function JRCCApp() {
       if (!silent) setUserBookingsLoading(true);
       setLookupError(null);
       try {
-        const { bookings, stampSummary: nextSummary } = await lookupCustomerBookingsApi(
-          identity.name,
-          identity.phone,
-        );
+        const {
+          registered,
+          bookings,
+          stampSummary: nextSummary,
+          customerProfile,
+        } = await lookupCustomerBookingsApi(identity.name, identity.phone);
         if (reqId !== customerLookupReqIdRef.current) return { ok: true };
         lastCustomerFetchRef.current = Date.now();
+        if (!registered || !customerProfile) {
+          saveCustomerProfile(null);
+          setSavedCustomer(null);
+          setUserBookings([]);
+          setStampSummary(null);
+          setPromoModalOpen(false);
+          setBookingPassBooking(null);
+          setPendingCustomerRegistration(null);
+          dismissedVoucherCodeRef.current = null;
+          setLookupError(null);
+          if (phaseRef.current === 'customer') {
+            showToast(
+              'Your player profile is no longer registered. Please check your details or register again.',
+            );
+          }
+          return { ok: true };
+        }
         setUserBookings(bookings);
         setStampSummary(nextSummary);
         return { ok: true };
@@ -357,7 +384,7 @@ function JRCCApp() {
         }
       }
     },
-    [],
+    [showToast],
   );
 
   // Restore persistent HttpOnly cookie admin session on mount / browser refresh
@@ -769,6 +796,7 @@ function JRCCApp() {
     // does not fire a competing silent lookup that supersedes this explicit refresh.
     lastCustomerFetchRef.current = Date.now();
     setSavedCustomer(nextCustomer);
+    setPendingCustomerRegistration(null);
     setSelectedSlots([]);
     setCheckoutOpen(false);
     setCustomerTab('bookings');
@@ -791,20 +819,30 @@ function JRCCApp() {
     setUserBookings([]);
     setStampSummary(null);
     setPromoModalOpen(false);
+    setPendingCustomerRegistration(null);
     dismissedVoucherCodeRef.current = null;
     setUserBookingsLoading(true);
     setLookupError(null);
     try {
       const {
+        registered,
         bookings,
         stampSummary: nextSummary,
         customerProfile,
       } = await lookupCustomerBookingsApi(name.trim(), normalizedPhone);
       if (reqId !== customerLookupReqIdRef.current) return;
+      if (!registered || !customerProfile) {
+        saveCustomerProfile(null);
+        setSavedCustomer(null);
+        setUserBookings([]);
+        setStampSummary(null);
+        setPendingCustomerRegistration({ name: name.trim(), phone: normalizedPhone });
+        return;
+      }
       const nextIdentity: CustomerIdentity = {
-        name: customerProfile?.name || name.trim(),
+        name: customerProfile.name,
         phone: normalizedPhone,
-        email: customerProfile?.email || '',
+        email: customerProfile.email || '',
       };
       saveCustomerProfile({
         name: nextIdentity.name,
@@ -830,6 +868,49 @@ function JRCCApp() {
     }
   };
 
+  const handleRegisterCustomer = async (name: string, phone: string) => {
+    const normalizedPhone = normalizePHMobile(phone);
+    const trimmedName = name.trim();
+    if (!trimmedName || normalizedPhone.length !== 10 || !normalizedPhone.startsWith('9')) {
+      setLookupError('Enter your full name and valid 10-digit PH mobile number.');
+      return;
+    }
+    const reqId = ++customerLookupReqIdRef.current;
+    setRegisteringCustomer(true);
+    setLookupError(null);
+    try {
+      const { bookings, stampSummary: nextSummary, customerProfile } = await registerCustomerApi(
+        trimmedName,
+        normalizedPhone,
+      );
+      if (reqId !== customerLookupReqIdRef.current) return;
+      const nextIdentity: CustomerIdentity = {
+        name: customerProfile.name,
+        phone: customerProfile.phone,
+        email: customerProfile.email || '',
+      };
+      saveCustomerProfile({
+        name: nextIdentity.name,
+        phone: nextIdentity.phone,
+        email: nextIdentity.email || '',
+      });
+      lastCustomerFetchRef.current = Date.now();
+      setPendingCustomerRegistration(null);
+      setSavedCustomer(nextIdentity);
+      setUserBookings(bookings);
+      setStampSummary(nextSummary);
+      broadcastCourtsideSync();
+      showToast(`Registered ${nextIdentity.name}. You can now track bookings & stamps here.`);
+    } catch (err) {
+      if (reqId !== customerLookupReqIdRef.current) return;
+      setLookupError(err instanceof Error ? err.message : 'Unable to register right now.');
+    } finally {
+      if (reqId === customerLookupReqIdRef.current) {
+        setRegisteringCustomer(false);
+      }
+    }
+  };
+
   const handleCustomerLogout = () => {
     const prevName = savedCustomer?.name;
     customerLookupReqIdRef.current += 1;
@@ -840,6 +921,7 @@ function JRCCApp() {
     setStampSummary(null);
     setPromoModalOpen(false);
     setBookingPassBooking(null);
+    setPendingCustomerRegistration(null);
     setUserBookingsLoading(false);
     dismissedVoucherCodeRef.current = null;
     setLookupError(null);
@@ -1093,6 +1175,8 @@ function JRCCApp() {
           bookingsLoading={userBookingsLoading}
           refreshingSchedule={refreshingCustomer}
           lookupError={lookupError}
+          pendingRegistration={pendingCustomerRegistration}
+          registeringCustomer={registeringCustomer}
           selectedSlots={selectedSlots}
           onTabChange={setCustomerTab}
           onDateChange={(iso) => {
@@ -1111,6 +1195,8 @@ function JRCCApp() {
             navigatePortal('lobby');
           }}
           onLookupBookings={handleLookupBookings}
+          onRegisterCustomer={handleRegisterCustomer}
+          onDismissPendingRegistration={() => setPendingCustomerRegistration(null)}
           onLogoutCustomer={handleCustomerLogout}
           onOpenBookingPass={(booking) => setBookingPassBooking(booking)}
           onNotify={showToast}
@@ -1216,6 +1302,7 @@ function JRCCApp() {
               const { admin } = await updateAdminCredentialsApi(adminToken, payload);
               setCurrentAdmin(admin);
               await refreshAdminOverview(adminToken);
+              broadcastCourtsideSync();
               showToast('Your admin login details were updated.');
               return true;
             } catch (err) {
@@ -1227,6 +1314,7 @@ function JRCCApp() {
             try {
               const { admin } = await addAdminApi(adminToken, payload);
               await refreshAdminOverview(adminToken);
+              broadcastCourtsideSync();
               showToast(`Added admin ${admin.name} (@${admin.username}).`);
               return true;
             } catch (err) {
@@ -1238,6 +1326,7 @@ function JRCCApp() {
             try {
               await removeAdminApi(adminToken, adminId);
               await refreshAdminOverview(adminToken);
+              broadcastCourtsideSync();
               showToast('Admin removed.');
             } catch (err) {
               handleAdminMutationError(err, 'Failed to remove admin.');
@@ -1256,9 +1345,17 @@ function JRCCApp() {
           }}
           onRemoveCustomer={async (customerId) => {
             try {
-              await removeCustomerApi(adminToken, customerId);
-              await refreshAdminOverview(adminToken);
-              showToast('Customer removed.');
+              const { deletedBookingsCount = 0 } = await removeCustomerApi(adminToken, customerId);
+              await Promise.all([
+                refreshAdminOverview(adminToken),
+                refreshPublicVenue(selectedDate),
+              ]);
+              broadcastCourtsideSync();
+              showToast(
+                deletedBookingsCount > 0
+                  ? `Customer and ${deletedBookingsCount} booking${deletedBookingsCount === 1 ? '' : 's'} removed.`
+                  : 'Customer removed from directory.',
+              );
             } catch (err) {
               handleAdminMutationError(err, 'Failed to remove customer.');
             }

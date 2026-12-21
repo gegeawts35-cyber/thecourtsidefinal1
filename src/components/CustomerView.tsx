@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Search,
   Ticket,
+  UserPlus,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { TCLogoMark } from './BrandMark';
@@ -57,6 +58,8 @@ interface CustomerViewProps {
   bookingsLoading: boolean;
   refreshingSchedule: boolean;
   lookupError: string | null;
+  pendingRegistration: { name: string; phone: string } | null;
+  registeringCustomer: boolean;
   selectedSlots: SelectedSlotDraft[];
   onTabChange: (tab: CustomerTab) => void;
   onDateChange: (iso: string) => void;
@@ -70,6 +73,8 @@ interface CustomerViewProps {
   onRefreshSchedule: () => Promise<void>;
   onBackToLobby: () => void;
   onLookupBookings: (name: string, phone: string) => Promise<void>;
+  onRegisterCustomer: (name: string, phone: string) => Promise<void>;
+  onDismissPendingRegistration: () => void;
   onLogoutCustomer: () => void;
   onOpenBookingPass: (booking: Booking) => void;
   onNotify: (msg: string) => void;
@@ -89,6 +94,8 @@ export function CustomerView({
   bookingsLoading,
   refreshingSchedule,
   lookupError,
+  pendingRegistration,
+  registeringCustomer,
   selectedSlots,
   onTabChange,
   onDateChange,
@@ -102,6 +109,8 @@ export function CustomerView({
   onRefreshSchedule,
   onBackToLobby,
   onLookupBookings,
+  onRegisterCustomer,
+  onDismissPendingRegistration,
   onLogoutCustomer,
   onOpenBookingPass,
   onNotify,
@@ -754,7 +763,10 @@ export function CustomerView({
                       type="text"
                       autoComplete="name"
                       value={lookupName}
-                      onChange={(e) => setLookupName(e.target.value)}
+                      onChange={(e) => {
+                        setLookupName(e.target.value);
+                        if (pendingRegistration) onDismissPendingRegistration();
+                      }}
                       placeholder="e.g. Juan Dela Cruz"
                       className="tap-target w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-sm text-forest-950 focus:outline-none focus:border-forest-800"
                     />
@@ -773,7 +785,10 @@ export function CustomerView({
                         autoComplete="tel-national"
                         maxLength={16}
                         value={lookupPhone}
-                        onChange={(e) => setLookupPhone(e.target.value)}
+                        onChange={(e) => {
+                          setLookupPhone(e.target.value);
+                          if (pendingRegistration) onDismissPendingRegistration();
+                        }}
                         placeholder="9171234567"
                         className="tap-target w-full bg-cream-50 border border-forest-800/15 rounded-r-xl px-3 py-2 text-base sm:text-sm text-forest-950 focus:outline-none focus:border-forest-800"
                       />
@@ -786,14 +801,57 @@ export function CustomerView({
                     </p>
                   )}
 
-                  <button
-                    type="submit"
-                    disabled={bookingsLoading}
-                    className="tap-target w-full py-2.5 sm:py-3 rounded-xl bg-forest-800 hover:bg-forest-900 disabled:opacity-60 text-cream-50 text-xs sm:text-sm font-extrabold shadow transition cursor-pointer inline-flex items-center justify-center gap-2"
-                  >
-                    <Search className="w-4 h-4" />
-                    <span>{bookingsLoading ? 'Checking...' : 'Find My Bookings'}</span>
-                  </button>
+                  {pendingRegistration ? (
+                    <div className="bg-amber-50 border border-amber-300/80 rounded-2xl p-3.5 sm:p-4 space-y-3">
+                      <div className="space-y-1">
+                        <p className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
+                          <UserPlus className="w-4 h-4 text-amber-700 shrink-0" />
+                          <span>Account Not Registered Yet</span>
+                        </p>
+                        <p className="text-[11.5px] sm:text-xs text-amber-900/90 leading-relaxed">
+                          We couldn&apos;t find{' '}
+                          <strong className="text-amber-950">{pendingRegistration.name}</strong>{' '}
+                          (+63 {pendingRegistration.phone}) in our Customer Directory. Would you
+                          like to register this name and mobile number?
+                        </p>
+                      </div>
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={registeringCustomer}
+                          onClick={() => {
+                            void onRegisterCustomer(
+                              pendingRegistration.name,
+                              pendingRegistration.phone,
+                            );
+                          }}
+                          className="tap-target sm:min-h-0 flex-1 py-2.5 px-3.5 rounded-xl bg-tangerine-500 hover:bg-tangerine-600 disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition cursor-pointer inline-flex items-center justify-center gap-1.5"
+                        >
+                          <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {registeringCustomer ? 'Registering...' : 'Register & Continue'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={registeringCustomer}
+                          onClick={onDismissPendingRegistration}
+                          className="tap-target sm:min-h-0 py-2.5 px-3.5 rounded-xl bg-white hover:bg-cream-100 border border-forest-800/15 disabled:opacity-60 text-forest-900 text-xs font-bold transition cursor-pointer"
+                        >
+                          Edit Details
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={bookingsLoading}
+                      className="tap-target w-full py-2.5 sm:py-3 rounded-xl bg-forest-800 hover:bg-forest-900 disabled:opacity-60 text-cream-50 text-xs sm:text-sm font-extrabold shadow transition cursor-pointer inline-flex items-center justify-center gap-2"
+                    >
+                      <Search className="w-4 h-4" />
+                      <span>{bookingsLoading ? 'Checking...' : 'Find My Bookings'}</span>
+                    </button>
+                  )}
                 </form>
               </div>
             ) : (

@@ -3,6 +3,8 @@ import {
   Award,
   Check,
   ClipboardList,
+  Eye,
+  EyeOff,
   FileText,
   LayoutGrid,
   Lock,
@@ -46,6 +48,7 @@ import {
   getTodayISO,
   isSafeRasterDataUrl,
   MONTH_NAMES,
+  normalizePHMobile,
   parseLocalISO,
   SHORT_DAYS,
   SHORT_MONTHS,
@@ -211,12 +214,14 @@ export function AdminView({
   const [staffEmail, setStaffEmail] = useState('');
   const [staffName, setStaffName] = useState('');
   const [staffPassword, setStaffPassword] = useState('');
+  const [showStaffPassword, setShowStaffPassword] = useState(false);
   const [staffRole, setStaffRole] = useState<'staff' | 'owner'>('staff');
 
   // Add customer form state
   const [custName, setCustName] = useState('');
   const [custPhone, setCustPhone] = useState('');
   const [custEmail, setCustEmail] = useState('');
+  const [confirmRemoveCustomerId, setConfirmRemoveCustomerId] = useState<string | null>(null);
 
   const buildPaymentSnapshot = (s: Settings) => ({
     sysFee: String(s.systemFee),
@@ -1887,11 +1892,11 @@ export function AdminView({
                   </p>
                   <p className="text-[11.5px] sm:text-xs text-forest-900/85 leading-relaxed">
                     This Vercel deployment is not yet receiving your Upstash Redis REST credentials,
-                    so QR uploads, settings, and bookings are stored only in temporary serverless
-                    memory. In your Vercel dashboard, open <strong>Storage</strong> to verify your
-                    Upstash for Redis database is connected to <strong>Production</strong>, then
-                    open <strong>Deployments</strong> and click <strong>Redeploy</strong> so the
-                    database variables take effect.
+                    so QR uploads, settings, admin accounts, and bookings are stored only in
+                    temporary serverless memory. In your Vercel dashboard, open{' '}
+                    <strong>Storage</strong> to verify your Upstash for Redis database is connected
+                    to <strong>Production</strong>, then open <strong>Deployments</strong> and click{' '}
+                    <strong>Redeploy</strong> so the database variables take effect.
                   </p>
                 </div>
               </div>
@@ -2540,7 +2545,8 @@ export function AdminView({
                   type="text"
                   value={staffUsername}
                   onChange={(e) => setStaffUsername(e.target.value)}
-                  placeholder="Username"
+                  placeholder="Username (no spaces)"
+                  autoComplete="off"
                   className="tap-target sm:min-h-0 sm:h-[38px] bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
                 />
                 <input
@@ -2548,6 +2554,7 @@ export function AdminView({
                   value={staffEmail}
                   onChange={(e) => setStaffEmail(e.target.value)}
                   placeholder="Email address"
+                  autoComplete="off"
                   className="tap-target sm:min-h-0 sm:h-[38px] bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
                 />
                 <input
@@ -2555,22 +2562,39 @@ export function AdminView({
                   value={staffName}
                   onChange={(e) => setStaffName(e.target.value)}
                   placeholder="Display Name"
+                  autoComplete="off"
                   className="tap-target sm:min-h-0 sm:h-[38px] bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
                 />
-                <input
-                  type="password"
-                  value={staffPassword}
-                  onChange={(e) => setStaffPassword(e.target.value)}
-                  placeholder="Password (6+)"
-                  className="tap-target sm:min-h-0 sm:h-[38px] bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
-                />
+                <div className="relative">
+                  <input
+                    type={showStaffPassword ? 'text' : 'password'}
+                    value={staffPassword}
+                    onChange={(e) => setStaffPassword(e.target.value)}
+                    placeholder="Password (6+)"
+                    autoComplete="new-password"
+                    className="tap-target sm:min-h-0 sm:h-[38px] w-full bg-cream-50 border border-forest-800/15 rounded-xl pl-3 pr-9 py-2 text-base sm:text-xs font-semibold text-forest-950"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowStaffPassword((v) => !v)}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-forest-800/50 hover:text-forest-900 cursor-pointer"
+                    aria-label={showStaffPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showStaffPassword ? (
+                      <EyeOff className="w-3.5 h-3.5" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
                 <select
-                  value={staffRole}
+                  value={currentAdmin.role === 'owner' ? staffRole : 'staff'}
                   onChange={(e) => setStaffRole(e.target.value === 'owner' ? 'owner' : 'staff')}
-                  className="tap-target sm:min-h-0 sm:h-[38px] bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
+                  disabled={currentAdmin.role !== 'owner'}
+                  className="tap-target sm:min-h-0 sm:h-[38px] bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950 disabled:opacity-60"
                 >
                   <option value="staff">Staff</option>
-                  <option value="owner">Owner</option>
+                  {currentAdmin.role === 'owner' && <option value="owner">Owner</option>}
                 </select>
                 <button
                   type="button"
@@ -2588,13 +2612,14 @@ export function AdminView({
                         email: staffEmail.trim(),
                         name: staffName.trim(),
                         password: staffPassword,
-                        role: staffRole,
+                        role: currentAdmin.role === 'owner' ? staffRole : 'staff',
                       });
                       if (ok) {
                         setStaffUsername('');
                         setStaffEmail('');
                         setStaffName('');
                         setStaffPassword('');
+                        setShowStaffPassword(false);
                         setStaffRole('staff');
                       }
                     })
@@ -2604,6 +2629,15 @@ export function AdminView({
                   {isSetupBusy('add-admin') ? 'Adding...' : '+ Add Admin'}
                 </button>
               </div>
+              {staffUsername.trim().length > 0 &&
+                !/^[a-z0-9._-]{3,40}$/.test(
+                  staffUsername.trim().toLowerCase().replace(/^@+/, ''),
+                ) && (
+                  <p className="text-[11px] font-semibold text-clay-600">
+                    Username must be 3–40 characters using only letters, numbers, dots (.),
+                    underscores (_), or hyphens (-) with no spaces.
+                  </p>
+                )}
               {admins.length > 0 && (
                 <div className="space-y-2">
                   {admins.map((a) => (
@@ -2623,18 +2657,24 @@ export function AdminView({
                         </p>
                       </div>
                       {a.id !== currentAdmin.id ? (
-                        <button
-                          type="button"
-                          disabled={isSetupBusy(`rm-admin-${a.id}`)}
-                          onClick={() =>
-                            runSetupTask(`rm-admin-${a.id}`, () => onRemoveAdminAccount(a.id))
-                          }
-                          className="min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-clay-100 hover:bg-clay-500 hover:text-white disabled:opacity-50 text-clay-600 text-[11px] font-extrabold shrink-0 cursor-pointer transition inline-flex items-center gap-1"
-                          aria-label={`Remove ${a.name}`}
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          <span>Remove</span>
-                        </button>
+                        a.role === 'owner' && currentAdmin.role !== 'owner' ? (
+                          <span className="text-[11px] font-bold text-forest-800/45 shrink-0">
+                            Protected
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isSetupBusy(`rm-admin-${a.id}`)}
+                            onClick={() =>
+                              runSetupTask(`rm-admin-${a.id}`, () => onRemoveAdminAccount(a.id))
+                            }
+                            className="min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-clay-100 hover:bg-clay-500 hover:text-white disabled:opacity-50 text-clay-600 text-[11px] font-extrabold shrink-0 cursor-pointer transition inline-flex items-center gap-1"
+                            aria-label={`Remove ${a.name}`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Remove</span>
+                          </button>
+                        )
                       ) : (
                         <span className="text-[11px] font-bold text-forest-800/50 shrink-0">
                           You
@@ -2653,8 +2693,8 @@ export function AdminView({
                   Customer Directory (Add / Remove)
                 </h2>
                 <p className="text-[11px] sm:text-xs text-forest-800/65">
-                  Customers are saved automatically when they book. You can also add or remove
-                  customer entries manually.
+                  Every registered player and online booking account appears here. Removing a
+                  customer also deletes their online bookings and revokes portal access.
                 </p>
               </div>
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 items-end">
@@ -2705,32 +2745,88 @@ export function AdminView({
                 <p className="text-xs text-forest-800/55">No customers recorded yet.</p>
               ) : (
                 <div className="space-y-2 max-h-80 overflow-y-auto pr-0.5">
-                  {customers.map((c) => (
-                    <div
-                      key={c.id}
-                      className="flex items-center justify-between gap-3 bg-cream-50 border border-forest-800/10 rounded-2xl px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-extrabold text-forest-950 truncate">{c.name}</p>
-                        <p className="text-forest-800/70 break-all">
-                          {c.phone}
-                          {c.email ? ` · ${c.email}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isSetupBusy(`rm-cust-${c.id}`)}
-                        onClick={() =>
-                          runSetupTask(`rm-cust-${c.id}`, () => onRemoveCustomer(c.id))
-                        }
-                        className="min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-clay-100 hover:bg-clay-500 hover:text-white disabled:opacity-50 text-clay-600 text-[11px] font-extrabold shrink-0 cursor-pointer transition inline-flex items-center gap-1"
-                        aria-label={`Remove ${c.name}`}
+                  {customers.map((c) => {
+                    const normalizedCustName = c.name.trim().replace(/\s+/g, ' ').toLowerCase();
+                    const normalizedCustPhone = c.normalizedPhone || normalizePHMobile(c.phone);
+                    const linkedBookingCount = bookings.filter(
+                      (b) =>
+                        !b.isWalkIn &&
+                        normalizePHMobile(b.phone) === normalizedCustPhone &&
+                        b.playerName.trim().replace(/\s+/g, ' ').toLowerCase() ===
+                          normalizedCustName,
+                    ).length;
+                    const isConfirming = confirmRemoveCustomerId === c.id;
+                    const isRemoving = isSetupBusy(`rm-cust-${c.id}`);
+
+                    return (
+                      <div
+                        key={c.id}
+                        className="bg-cream-50 border border-forest-800/10 rounded-2xl px-3.5 py-2.5 text-xs space-y-2"
                       >
-                        <X className="w-3.5 h-3.5" />
-                        <span>Remove</span>
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="font-extrabold text-forest-950 truncate">{c.name}</p>
+                            <p className="text-forest-800/70 break-all">
+                              {c.phone}
+                              {c.email ? ` · ${c.email}` : ''}
+                              {' · '}
+                              <span className="font-semibold text-forest-900/80">
+                                {linkedBookingCount} booking{linkedBookingCount === 1 ? '' : 's'}
+                              </span>
+                            </p>
+                          </div>
+                          {!isConfirming && (
+                            <button
+                              type="button"
+                              disabled={isRemoving}
+                              onClick={() => setConfirmRemoveCustomerId(c.id)}
+                              className="min-h-[36px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-clay-100 hover:bg-clay-500 hover:text-white disabled:opacity-50 text-clay-600 text-[11px] font-extrabold shrink-0 cursor-pointer transition inline-flex items-center gap-1"
+                              aria-label={`Remove ${c.name}`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isConfirming && (
+                          <div className="pt-2 border-t border-clay-200/80 flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-[11px] font-bold text-clay-600">
+                              {linkedBookingCount > 0
+                                ? `Delete account and ${linkedBookingCount} booking${linkedBookingCount === 1 ? '' : 's'}?`
+                                : 'Remove this customer and revoke portal access?'}
+                            </p>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isRemoving}
+                                onClick={() => setConfirmRemoveCustomerId(null)}
+                                className="min-h-[32px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-white border border-forest-800/15 hover:bg-cream-100 disabled:opacity-50 text-forest-900 text-[11px] font-bold cursor-pointer transition"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isRemoving}
+                                onClick={() =>
+                                  runSetupTask(`rm-cust-${c.id}`, async () => {
+                                    await onRemoveCustomer(c.id);
+                                    setConfirmRemoveCustomerId((prev) =>
+                                      prev === c.id ? null : prev,
+                                    );
+                                  })
+                                }
+                                className="min-h-[32px] sm:min-h-0 px-2.5 py-1 rounded-lg bg-clay-600 hover:bg-clay-700 disabled:opacity-50 text-white text-[11px] font-extrabold cursor-pointer transition inline-flex items-center gap-1"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>{isRemoving ? 'Removing...' : 'Confirm Remove'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
