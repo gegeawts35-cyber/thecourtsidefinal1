@@ -32,12 +32,15 @@ import {
   hashPassword,
   isLoginRateLimited,
   isValidISODate,
+  loadAdminsOnly,
+  loadCustomerPortalStore,
   loadPublicVenueStore,
   loadStore,
   normalizeName,
   normalizePHMobile,
   recordFailedLogin,
   saveAdminSession,
+  saveDomainKeys,
   saveStore,
   validateQrDataUri,
   validateReceiptDataUri,
@@ -48,9 +51,12 @@ const ADMIN_COOKIE_NAME = 'courtside_admin_session';
 
 type AuthedRequest = Request & {
   adminSession?: SessionInfo;
+  adminAccount?: AdminAccountRecord;
   adminToken?: string;
   adminAuthViaCookie?: boolean;
 };
+
+type CustomerPortalSlice = Pick<StoreData, 'bookings' | 'customers' | 'promoClaims'>;
 
 function asyncHandler(
   fn: (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void>,
@@ -222,7 +228,7 @@ function makeRefId(store: StoreData, prefix = 'JRCC'): string {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}`;
 }
 
-function makePromoCode(store: StoreData): string {
+function makePromoCode(store: Pick<StoreData, 'customers' | 'promoClaims'>): string {
   const existingCodes = new Set<string>([
     ...store.customers.map((c) => c.activeVoucherCode || '').filter(Boolean),
     ...store.promoClaims.map((p) => p.code),
@@ -236,7 +242,10 @@ function makePromoCode(store: StoreData): string {
   return `JRCC-GOLD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 }
 
-function syncCustomerMilestone(store: StoreData, customer: CustomerRecord): boolean {
+function syncCustomerMilestone(
+  store: Pick<StoreData, 'customers' | 'promoClaims'>,
+  customer: CustomerRecord,
+): boolean {
   let changed = false;
   const clamped = Math.max(0, Math.min(10, Math.floor(Number(customer.stamps) || 0)));
   if (customer.stamps !== clamped) {
@@ -265,7 +274,7 @@ function syncCustomerMilestone(store: StoreData, customer: CustomerRecord): bool
 }
 
 function findIsolatedCustomer(
-  store: StoreData,
+  store: Pick<StoreData, 'customers'>,
   name: string,
   digits: string,
 ): CustomerRecord | undefined {
@@ -276,7 +285,7 @@ function findIsolatedCustomer(
 }
 
 function upsertCustomer(
-  store: StoreData,
+  store: Pick<StoreData, 'customers'>,
   name: string,
   digits: string,
   email: string,
@@ -306,7 +315,7 @@ function upsertCustomer(
   return created;
 }
 
-async function buildCustomerStampSummary(store: StoreData, name: string, digits: string) {
+async function buildCustomerStampSummary(store: CustomerPortalSlice, name: string, digits: string) {
   const customer = findIsolatedCustomer(store, name, digits);
   if (!customer) {
     return {
@@ -320,7 +329,10 @@ async function buildCustomerStampSummary(store: StoreData, name: string, digits:
     };
   }
   if (syncCustomerMilestone(store, customer)) {
-    await saveStore(store, ['customers', 'promoClaims']);
+    await saveDomainKeys(
+      { customers: store.customers, promoClaims: store.promoClaims },
+      ['customers', 'promoClaims'],
+    );
   }
   const claims = store.promoClaims.filter((p) => p.customerId === customer.id);
   const pendingClaim = claims.find((p) => p.status === 'Pending') || null;
@@ -422,21 +434,22 @@ export function createApiApp(): Express {
       res.status(403).json({ error: 'Cross-origin request blocked.' });
       return;
     }
-    const session = await getAdminSession(token);
+    const [session, admins] = await Promise.all([getAdminSession(token), loadAdminsOnly()]);
     if (!session || session.expiresAt < Date.now()) {
       await deleteAdminSession(token);
       if (viaCookie) clearAdminSessionCookie(req, res);
       res.status(401).json({ error: 'Admin session expired. Please sign in again.' });
       return;
     }
-    const store = await loadStore({ includeReceipts: false });
-    if (!store.admins.some((a) => a.id === session.adminId)) {
+    const account = admins.find((a) => a.id === session.adminId);
+    if (!account) {
       await deleteAdminSession(token);
       if (viaCookie) clearAdminSessionCookie(req, res);
       res.status(401).json({ error: 'Admin account no longer active.' });
       return;
     }
     req.adminSession = session;
+    req.adminAccount = account;
     req.adminToken = token;
     req.adminAuthViaCookie = viaCookie;
     next();
@@ -603,7 +616,7 @@ export function createApiApp(): Express {
         return;
       }
 
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadCustomerPortalStore();
       const matchedCustomer = findIsolatedCustomer(store, rawName, digits);
       if (!matchedCustomer) {
         res.json({
@@ -673,9 +686,9 @@ export function createApiApp(): Express {
         return;
       }
 
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadCustomerPortalStore();
       const customer = upsertCustomer(store, name, digits, email);
-      await saveStore(store, ['customers']);
+      await saveDomainKeys({ customers: store.customers }, ['customers']);
 
       const targetName = normalizeName(customer.name);
       const matches = store.bookings
@@ -734,7 +747,7 @@ export function createApiApp(): Express {
         return;
       }
 
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadCustomerPortalStore();
       const customer = findIsolatedCustomer(store, rawName, digits);
       if (!customer) {
         res.status(404).json({ error: 'Customer profile not found.' });
@@ -773,7 +786,10 @@ export function createApiApp(): Express {
         submittedAt: new Date().toISOString(),
       };
       store.promoClaims.unshift(claim);
-      await saveStore(store, ['promoClaims', 'customers']);
+      await saveDomainKeys(
+        { promoClaims: store.promoClaims, customers: store.customers },
+        ['promoClaims', 'customers'],
+      );
 
       res.status(201).json({
         claim,
@@ -787,13 +803,6 @@ export function createApiApp(): Express {
     '/api/admin/login',
     asyncHandler(async (req, res) => {
       const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
-      if (await isLoginRateLimited(clientIp)) {
-        res
-          .status(429)
-          .json({ error: 'Too many failed login attempts. Please try again in 15 minutes.' });
-        return;
-      }
-
       const identifier = String(req.body?.identifier || '').trim().toLowerCase();
       const usernameIdentifier = identifier.replace(/^@+/, '');
       const password = String(req.body?.password || '');
@@ -803,8 +812,18 @@ export function createApiApp(): Express {
         return;
       }
 
-      const store = await loadStore({ includeReceipts: false });
-      const account = store.admins.find(
+      const [rateLimited, admins] = await Promise.all([
+        isLoginRateLimited(clientIp),
+        loadAdminsOnly(),
+      ]);
+      if (rateLimited) {
+        res
+          .status(429)
+          .json({ error: 'Too many failed login attempts. Please try again in 15 minutes.' });
+        return;
+      }
+
+      const account = admins.find(
         (a) =>
           a.email.toLowerCase() === identifier ||
           a.username.toLowerCase() === usernameIdentifier,
@@ -815,16 +834,18 @@ export function createApiApp(): Express {
         return;
       }
 
-      await clearLoginRateLimit(clientIp);
       const token = crypto.randomBytes(32).toString('hex');
-      await saveAdminSession(token, {
-        adminId: account.id,
-        email: account.email,
-        username: account.username,
-        name: account.name,
-        role: account.role,
-        expiresAt: Date.now() + SESSION_TTL_MS,
-      });
+      await Promise.all([
+        clearLoginRateLimit(clientIp),
+        saveAdminSession(token, {
+          adminId: account.id,
+          email: account.email,
+          username: account.username,
+          name: account.name,
+          role: account.role,
+          expiresAt: Date.now() + SESSION_TTL_MS,
+        }),
+      ]);
 
       setAdminSessionCookie(req, res, token);
       res.json({ token, admin: sanitizeAdmin(account) });
@@ -849,15 +870,7 @@ export function createApiApp(): Express {
     '/api/admin/me',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const session = req.adminSession!;
-      const store = await loadStore({ includeReceipts: false });
-      const acc = store.admins.find((a) => a.id === session.adminId);
-      if (!acc) {
-        if (req.adminAuthViaCookie) clearAdminSessionCookie(req, res);
-        res.status(401).json({ error: 'Session invalid.' });
-        return;
-      }
-      res.json({ admin: sanitizeAdmin(acc), storage: getStorageMode() });
+      res.json({ admin: sanitizeAdmin(req.adminAccount!), storage: getStorageMode() });
     }),
   );
 
@@ -869,7 +882,7 @@ export function createApiApp(): Express {
       // Keep overview lightweight so it never approaches Vercel's 4.5MB serverless payload limit.
       // Individual receipts load on demand via GET /api/admin/bookings/:id/receipt.
       const [store, version] = await Promise.all([
-        loadStore({ includeReceipts: false }),
+        loadStore({ includeReceipts: false, includeQr: true }),
         getSyncVersion(),
       ]);
       const lightweightBookings = store.bookings.map((b) => ({
@@ -895,7 +908,7 @@ export function createApiApp(): Express {
     '/api/admin/bookings/:id/receipt',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const booking = store.bookings.find((b) => b.id === req.params.id);
       if (!booking) {
         res.status(404).json({ error: 'Booking not found.' });
@@ -910,7 +923,7 @@ export function createApiApp(): Express {
     '/api/admin/bookings/:id/status',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const booking = store.bookings.find((b) => b.id === req.params.id);
       if (!booking) {
         res.status(404).json({ error: 'Booking not found.' });
@@ -966,7 +979,7 @@ export function createApiApp(): Express {
     '/api/admin/bookings/:id',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const booking = store.bookings.find((b) => b.id === req.params.id);
       if (!booking) {
         res.status(404).json({ error: 'Booking not found.' });
@@ -1096,7 +1109,7 @@ export function createApiApp(): Express {
           ? [{ courtId: body.courtId, hour: body.hour }]
           : [];
 
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const slotCheck = validateRequestedSlots(store, date, rawSlots);
       if (slotCheck.error) {
         res.status(slotCheck.status || 400).json({ error: slotCheck.error });
@@ -1192,7 +1205,7 @@ export function createApiApp(): Express {
     '/api/admin/courts',
     requireAdmin,
     asyncHandler(async (_req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const existingNames = new Set(store.courts.map((c) => c.name.trim().toLowerCase()));
       let num = store.courts.length + 1;
       while (existingNames.has(`court #${num}`)) {
@@ -1218,7 +1231,7 @@ export function createApiApp(): Express {
     '/api/admin/courts/:id',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const court = store.courts.find((c) => c.id === req.params.id);
       if (!court) {
         res.status(404).json({ error: 'Court not found.' });
@@ -1246,7 +1259,7 @@ export function createApiApp(): Express {
     '/api/admin/courts/:id',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       if (!store.courts.some((c) => c.id === req.params.id)) {
         res.status(404).json({ error: 'Court not found.' });
         return;
@@ -1266,7 +1279,7 @@ export function createApiApp(): Express {
     '/api/admin/blocks',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const date = String(req.body?.date || '');
       const courtId = String(req.body?.courtId || '');
       const hour = Number(req.body?.hour);
@@ -1303,7 +1316,7 @@ export function createApiApp(): Express {
     '/api/admin/blocks/:id',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const exists = store.blockedSlots.some((b) => b.id === req.params.id);
       if (!exists) {
         res.status(404).json({ error: 'Blocked slot not found.' });
@@ -1355,7 +1368,7 @@ export function createApiApp(): Express {
         return;
       }
 
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       if (
         store.admins.some(
           (a) => a.username.toLowerCase() === rawUsername || a.email.toLowerCase() === email,
@@ -1387,7 +1400,7 @@ export function createApiApp(): Express {
     requireAdmin,
     asyncHandler(async (req, res) => {
       const session = req.adminSession!;
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const target = store.admins.find((a) => a.id === req.params.id);
       if (!target) {
         res.status(404).json({ error: 'Admin account not found.' });
@@ -1417,7 +1430,7 @@ export function createApiApp(): Express {
     requireAdmin,
     asyncHandler(async (req, res) => {
       const session = req.adminSession!;
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const acc = store.admins.find((a) => a.id === session.adminId);
       if (!acc) {
         res.status(404).json({ error: 'Account not found.' });
@@ -1505,7 +1518,7 @@ export function createApiApp(): Express {
         res.status(400).json({ error: 'Enter a valid email address or leave it blank.' });
         return;
       }
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const customer = upsertCustomer(store, name, digits, email);
       await saveStore(store, ['customers']);
       res.status(201).json({ customer });
@@ -1516,7 +1529,7 @@ export function createApiApp(): Express {
     '/api/admin/customers/:id',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const target = store.customers.find((c) => c.id === req.params.id);
       if (!target) {
         res.status(404).json({ error: 'Customer not found.' });
@@ -1552,7 +1565,7 @@ export function createApiApp(): Express {
     '/api/admin/customers/:id/stamps',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const customer = store.customers.find((c) => c.id === req.params.id);
       if (!customer) {
         res.status(404).json({ error: 'Customer not found.' });
@@ -1580,7 +1593,7 @@ export function createApiApp(): Express {
     '/api/admin/vouchers/:id/decision',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false });
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
       const claim = store.promoClaims.find((p) => p.id === req.params.id);
       if (!claim) {
         res.status(404).json({ error: 'Promo voucher claim not found.' });

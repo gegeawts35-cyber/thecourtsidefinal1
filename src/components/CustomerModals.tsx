@@ -963,7 +963,7 @@ export function VenueModal({
             Maasim, Sarangani Prov.
           </p>
           <p>
-            <strong className="text-forest-950">Hours:</strong> Bookable Daily, 4:00 PM – 11:00 PM
+            <strong className="text-forest-950">Hours:</strong> Bookable Daily, 4:00 PM – 12:00 AM
           </p>
           <p>
             <strong className="text-forest-950">Courts:</strong> {courtCount} Outdoor Courts (

@@ -136,7 +136,7 @@ export interface CustomerIdentity {
 
 export const STAMP_GOAL = 10;
 
-export const HOURS = [16, 17, 18, 19, 20, 21, 22] as const;
+export const HOURS = [16, 17, 18, 19, 20, 21, 22, 23] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   systemFee: 50,

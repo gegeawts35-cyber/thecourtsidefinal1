@@ -431,7 +431,7 @@ export function AdminView({
       { label: '12–3P', hrs: [12, 13, 14] },
       { label: '3–6P', hrs: [15, 16, 17] },
       { label: '6–9P', hrs: [18, 19, 20] },
-      { label: '9–10P', hrs: [21] },
+      { label: '9–12A', hrs: [21, 22, 23] },
     ];
     const dayBooks = bookings.filter((b) => b.date === selectedDate && b.status !== 'Cancelled');
     buckets.forEach((bk) => {

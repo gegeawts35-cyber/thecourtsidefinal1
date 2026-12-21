@@ -21,7 +21,7 @@ export const OWNER_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim().toL
 export const OWNER_PASSWORD = process.env.ADMIN_PASSWORD || 'jrcc2026';
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-export const VALID_HOURS = new Set([16, 17, 18, 19, 20, 21, 22]);
+export const VALID_HOURS = new Set([16, 17, 18, 19, 20, 21, 22, 23]);
 export const MAX_SLOTS = 16;
 export const RECEIPT_MAX_LEN = 250000;
 export const QR_IMAGE_MAX_LEN = 320000;
@@ -332,49 +332,29 @@ function normalizeSettings(rawSettings: unknown): { settings: SettingsRecord; mi
   };
 }
 
-function normalizeStore(raw: Partial<StoreData> | null | undefined): {
-  data: StoreData;
-  dirtyKeys: StoreDomainKey[];
-} {
-  const dirty = new Set<StoreDomainKey>();
-  const initial = createInitialStore();
-  const parsed: StoreData = {
-    settings: initial.settings,
-    courts: Array.isArray(raw?.courts) && raw.courts.length > 0 ? raw.courts : initial.courts,
-    blockedSlots: Array.isArray(raw?.blockedSlots) ? raw.blockedSlots : [],
-    bookings: Array.isArray(raw?.bookings) ? raw.bookings : [],
-    admins: Array.isArray(raw?.admins) && raw.admins.length > 0 ? raw.admins : initial.admins,
-    customers: Array.isArray(raw?.customers) ? raw.customers : [],
-    promoClaims: Array.isArray(raw?.promoClaims) ? raw.promoClaims : [],
-  };
+let verifiedOwnerEnvFingerprint: string | null = null;
 
-  if (!Array.isArray(raw?.courts) || raw.courts.length === 0) dirty.add('courts');
-  if (!Array.isArray(raw?.blockedSlots)) dirty.add('blockedSlots');
-  if (!Array.isArray(raw?.bookings)) dirty.add('bookings');
-  if (!Array.isArray(raw?.customers)) dirty.add('customers');
-  if (!Array.isArray(raw?.promoClaims)) dirty.add('promoClaims');
-  if (!Array.isArray(raw?.admins) || raw.admins.length === 0) dirty.add('admins');
+function reconcileBookingsIntoCustomers(
+  bookings: BookingRecord[],
+  customers: CustomerRecord[],
+): boolean {
+  let dirty = false;
 
-  const normSettings = normalizeSettings(raw?.settings);
-  parsed.settings = normSettings.settings;
-  if (normSettings.migrated) dirty.add('settings');
-
-  for (const b of parsed.bookings) {
+  for (const b of bookings) {
     if (!b.isWalkIn && !b.normalizedPhone && b.phone) {
       const d = normalizePHMobile(b.phone);
       if (d.length === 10) {
         b.normalizedPhone = d;
-        dirty.add('bookings');
       }
     }
   }
 
-  for (const c of parsed.customers) {
+  for (const c of customers) {
     if (!c.normalizedPhone && c.phone) {
       const d = normalizePHMobile(c.phone);
       if (d.length === 10) {
         c.normalizedPhone = d;
-        dirty.add('customers');
+        dirty = true;
       }
     }
   }
@@ -382,12 +362,12 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
   // Ensure every online booking account is represented in the Customer Directory
   // so no unlisted or orphan test accounts can hide outside Admin monitoring.
   const directoryKeys = new Set<string>(
-    parsed.customers
+    customers
       .filter((c) => c.normalizedPhone && normalizeName(c.name))
       .map((c) => `${c.normalizedPhone}|${normalizeName(c.name)}`),
   );
 
-  for (const b of parsed.bookings) {
+  for (const b of bookings) {
     if (b.isWalkIn) continue;
     const trimmedName = String(b.playerName || '').trim().slice(0, 100);
     const digits = b.normalizedPhone || normalizePHMobile(b.phone || '');
@@ -395,7 +375,7 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
     const key = `${digits}|${normalizeName(trimmedName)}`;
     if (directoryKeys.has(key)) continue;
 
-    const matchingBookings = parsed.bookings.filter(
+    const matchingBookings = bookings.filter(
       (other) =>
         !other.isWalkIn &&
         (other.normalizedPhone || normalizePHMobile(other.phone || '')) === digits &&
@@ -420,7 +400,7 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
         .sort()
         .slice(-1)[0] || earliestCreated;
 
-    parsed.customers.unshift({
+    customers.unshift({
       id: `cus_${crypto.randomBytes(6).toString('hex')}`,
       name: trimmedName,
       phone: formatPHMobile(digits),
@@ -432,50 +412,63 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
       updatedAt: latestUpdated,
     });
     directoryKeys.add(key);
-    dirty.add('customers');
+    dirty = true;
   }
 
-  for (const c of parsed.customers) {
+  for (const c of customers) {
     if (typeof c.stamps !== 'number' || !Number.isFinite(c.stamps)) {
       c.stamps = 0;
-      dirty.add('customers');
+      dirty = true;
     }
     const clamped = Math.max(0, Math.min(10, Math.floor(c.stamps)));
     if (clamped !== c.stamps) {
       c.stamps = clamped;
-      dirty.add('customers');
+      dirty = true;
     }
     if (typeof c.totalRedeemed !== 'number' || !Number.isFinite(c.totalRedeemed)) {
       c.totalRedeemed = 0;
-      dirty.add('customers');
+      dirty = true;
     }
     if (c.stamps >= 10 && !c.activeVoucherCode) {
       c.activeVoucherCode = `JRCC-GOLD-${Date.now().toString(36).slice(-4).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
       c.activeVoucherCreatedAt = new Date().toISOString();
-      dirty.add('customers');
+      dirty = true;
     }
   }
 
-  for (const a of parsed.admins) {
+  return dirty;
+}
+
+function normalizeAdminsList(rawAdmins: unknown): {
+  admins: AdminAccountRecord[];
+  dirty: boolean;
+} {
+  let dirty = false;
+  const admins: AdminAccountRecord[] =
+    Array.isArray(rawAdmins) && rawAdmins.length > 0
+      ? (rawAdmins as AdminAccountRecord[])
+      : createInitialStore().admins;
+  if (!Array.isArray(rawAdmins) || rawAdmins.length === 0) dirty = true;
+
+  for (const a of admins) {
     if (typeof a.username === 'string') {
       const normUser = a.username.trim().toLowerCase().replace(/^@+/, '');
       if (normUser && normUser !== a.username) {
         a.username = normUser;
-        dirty.add('admins');
+        dirty = true;
       }
     }
     if (typeof a.email === 'string') {
       const normEmail = a.email.trim().toLowerCase();
       if (normEmail && normEmail !== a.email) {
         a.email = normEmail;
-        dirty.add('admins');
+        dirty = true;
       }
     }
   }
 
   // Keep owner account present and synced with explicit env vars
-  let ownerAccount =
-    parsed.admins.find((a) => a.id === 'owner') || parsed.admins.find((a) => a.role === 'owner');
+  let ownerAccount = admins.find((a) => a.id === 'owner') || admins.find((a) => a.role === 'owner');
   if (!ownerAccount) {
     const cred = hashPassword(OWNER_PASSWORD);
     ownerAccount = {
@@ -488,8 +481,8 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
       passwordHash: cred.hash,
       createdAt: new Date().toISOString(),
     };
-    parsed.admins.unshift(ownerAccount);
-    dirty.add('admins');
+    admins.unshift(ownerAccount);
+    dirty = true;
   } else if (process.env.ADMIN_EMAIL || process.env.ADMIN_USERNAME || process.env.ADMIN_PASSWORD) {
     let changed = false;
     if (process.env.ADMIN_EMAIL && ownerAccount.email !== OWNER_EMAIL) {
@@ -500,17 +493,80 @@ function normalizeStore(raw: Partial<StoreData> | null | undefined): {
       ownerAccount.username = OWNER_USERNAME;
       changed = true;
     }
-    if (
-      process.env.ADMIN_PASSWORD &&
-      !verifyPassword(OWNER_PASSWORD, ownerAccount.passwordSalt, ownerAccount.passwordHash)
-    ) {
-      const cred = hashPassword(OWNER_PASSWORD);
-      ownerAccount.passwordSalt = cred.salt;
-      ownerAccount.passwordHash = cred.hash;
-      changed = true;
+    if (process.env.ADMIN_PASSWORD) {
+      // Avoid running CPU-heavy scryptSync on every request when the owner password hash
+      // and env secret have not changed since our last check on this warm instance.
+      const fingerprint = crypto
+        .createHash('sha256')
+        .update(`${OWNER_PASSWORD}|${ownerAccount.passwordSalt}|${ownerAccount.passwordHash}`)
+        .digest('hex');
+      if (verifiedOwnerEnvFingerprint !== fingerprint) {
+        if (!verifyPassword(OWNER_PASSWORD, ownerAccount.passwordSalt, ownerAccount.passwordHash)) {
+          const cred = hashPassword(OWNER_PASSWORD);
+          ownerAccount.passwordSalt = cred.salt;
+          ownerAccount.passwordHash = cred.hash;
+          changed = true;
+        }
+        verifiedOwnerEnvFingerprint = crypto
+          .createHash('sha256')
+          .update(`${OWNER_PASSWORD}|${ownerAccount.passwordSalt}|${ownerAccount.passwordHash}`)
+          .digest('hex');
+      }
     }
-    if (changed) dirty.add('admins');
+    if (changed) dirty = true;
   }
+
+  return { admins, dirty };
+}
+
+function normalizeStore(
+  raw: Partial<StoreData> | null | undefined,
+  options?: { skipSettings?: boolean },
+): {
+  data: StoreData;
+  dirtyKeys: StoreDomainKey[];
+} {
+  const dirty = new Set<StoreDomainKey>();
+  const initial = createInitialStore();
+  const parsed: StoreData = {
+    settings: initial.settings,
+    courts: Array.isArray(raw?.courts) && raw.courts.length > 0 ? raw.courts : initial.courts,
+    blockedSlots: Array.isArray(raw?.blockedSlots) ? raw.blockedSlots : [],
+    bookings: Array.isArray(raw?.bookings) ? raw.bookings : [],
+    admins: initial.admins,
+    customers: Array.isArray(raw?.customers) ? raw.customers : [],
+    promoClaims: Array.isArray(raw?.promoClaims) ? raw.promoClaims : [],
+  };
+
+  if (!Array.isArray(raw?.courts) || raw.courts.length === 0) dirty.add('courts');
+  if (!Array.isArray(raw?.blockedSlots)) dirty.add('blockedSlots');
+  if (!Array.isArray(raw?.bookings)) dirty.add('bookings');
+  if (!Array.isArray(raw?.customers)) dirty.add('customers');
+  if (!Array.isArray(raw?.promoClaims)) dirty.add('promoClaims');
+
+  if (!options?.skipSettings) {
+    const normSettings = normalizeSettings(raw?.settings);
+    parsed.settings = normSettings.settings;
+    if (normSettings.migrated) dirty.add('settings');
+  }
+
+  for (const b of parsed.bookings) {
+    if (!b.isWalkIn && !b.normalizedPhone && b.phone) {
+      const d = normalizePHMobile(b.phone);
+      if (d.length === 10) {
+        b.normalizedPhone = d;
+        dirty.add('bookings');
+      }
+    }
+  }
+
+  if (reconcileBookingsIntoCustomers(parsed.bookings, parsed.customers)) {
+    dirty.add('customers');
+  }
+
+  const normAdmins = normalizeAdminsList(raw?.admins);
+  parsed.admins = normAdmins.admins;
+  if (normAdmins.dirty) dirty.add('admins');
 
   return { data: parsed, dirtyKeys: Array.from(dirty) };
 }
@@ -684,7 +740,7 @@ function writeLocalFileStore(data: StoreData): void {
 // ---------- Unified Async Store Operations ----------
 
 async function persistRedisKeys(
-  data: StoreData,
+  data: Partial<StoreData>,
   dirtyKeys: StoreDomainKey[],
   receiptWrites?: Record<string, string>,
 ): Promise<void> {
@@ -695,6 +751,7 @@ async function persistRedisKeys(
 
   for (const key of dirtyKeys) {
     if (key === 'bookings') {
+      if (!data.bookings) continue;
       // Keep the bookings index lightweight in Redis; screenshots live under courtside:v1:receipt:<id>
       const compactBookings = data.bookings.map((b) => ({
         ...b,
@@ -704,6 +761,7 @@ async function persistRedisKeys(
       pipe.set(REDIS_KEYS.bookings, compactBookings);
       ops += 1;
     } else if (key === 'settings') {
+      if (!data.settings) continue;
       // Keep settings JSON lightweight (<1KB); store GCash & MariBank QR photos in dedicated Redis keys
       const compactSettings: SettingsRecord = {
         ...data.settings,
@@ -714,12 +772,14 @@ async function persistRedisKeys(
       shouldWriteSettingsQr = true;
       ops += 1;
     } else {
-      pipe.set(REDIS_KEYS[key], data[key]);
+      const value = data[key];
+      if (value === undefined) continue;
+      pipe.set(REDIS_KEYS[key], value);
       ops += 1;
     }
   }
 
-  if (shouldWriteSettingsQr) {
+  if (shouldWriteSettingsQr && data.settings) {
     // Write each QR image in its own lightweight HTTP request so two QR photos never exceed REST size limits
     if (data.settings.gcashQrData) {
       await redisClient.set(QR_REDIS_KEYS.gcash, data.settings.gcashQrData);
@@ -835,9 +895,124 @@ function mergeHydratedSettings(
   };
 }
 
-export async function loadStore(options?: { includeReceipts?: boolean }): Promise<StoreData> {
+export async function loadAdminsOnly(): Promise<AdminAccountRecord[]> {
+  if (!redisClient) {
+    return readLocalFileStore().admins;
+  }
+  const rawAdmins = await redisClient.get<AdminAccountRecord[] | null>(REDIS_KEYS.admins);
+  const { admins, dirty } = normalizeAdminsList(rawAdmins);
+  if (dirty) {
+    await persistRedisKeys({ admins }, ['admins']);
+  }
+  return admins;
+}
+
+export async function loadCustomerPortalStore(): Promise<
+  Pick<StoreData, 'bookings' | 'customers' | 'promoClaims'>
+> {
+  if (!redisClient) {
+    const data = readLocalFileStore();
+    return {
+      bookings: data.bookings,
+      customers: data.customers,
+      promoClaims: data.promoClaims,
+    };
+  }
+
+  const [rawBookings, rawCustomers, rawPromoClaims] = await redisClient.mget<
+    [BookingRecord[] | null, CustomerRecord[] | null, PromoVoucherClaimRecord[] | null]
+  >(REDIS_KEYS.bookings, REDIS_KEYS.customers, REDIS_KEYS.promoClaims);
+
+  const dirtyKeys: StoreDomainKey[] = [];
+  const bookings = Array.isArray(rawBookings) ? rawBookings : [];
+  const customers = Array.isArray(rawCustomers) ? rawCustomers : [];
+  const promoClaims = Array.isArray(rawPromoClaims) ? rawPromoClaims : [];
+  if (!Array.isArray(rawBookings)) dirtyKeys.push('bookings');
+  if (!Array.isArray(rawCustomers)) dirtyKeys.push('customers');
+  if (!Array.isArray(rawPromoClaims)) dirtyKeys.push('promoClaims');
+
+  for (const b of bookings) {
+    if (!b.isWalkIn && !b.normalizedPhone && b.phone) {
+      const d = normalizePHMobile(b.phone);
+      if (d.length === 10) {
+        b.normalizedPhone = d;
+        if (!dirtyKeys.includes('bookings')) dirtyKeys.push('bookings');
+      }
+    }
+  }
+
+  if (reconcileBookingsIntoCustomers(bookings, customers) && !dirtyKeys.includes('customers')) {
+    dirtyKeys.push('customers');
+  }
+
+  if (dirtyKeys.length > 0) {
+    await persistRedisKeys({ bookings, customers, promoClaims }, dirtyKeys);
+  }
+
+  return { bookings, customers, promoClaims };
+}
+
+export async function loadStore(options?: {
+  includeReceipts?: boolean;
+  includeQr?: boolean;
+}): Promise<StoreData> {
   if (!redisClient) {
     return readLocalFileStore();
+  }
+
+  const includeQr = options?.includeQr !== false;
+
+  if (!includeQr) {
+    const [courts, blockedSlots, bookings, admins, customers, promoClaims] = await redisClient.mget<
+      [
+        CourtRecord[] | null,
+        BlockedSlotRecord[] | null,
+        BookingRecord[] | null,
+        AdminAccountRecord[] | null,
+        CustomerRecord[] | null,
+        PromoVoucherClaimRecord[] | null,
+      ]
+    >(
+      REDIS_KEYS.courts,
+      REDIS_KEYS.blockedSlots,
+      REDIS_KEYS.bookings,
+      REDIS_KEYS.admins,
+      REDIS_KEYS.customers,
+      REDIS_KEYS.promoClaims,
+    );
+
+    const { data, dirtyKeys } = normalizeStore(
+      {
+        courts: courts ?? undefined,
+        blockedSlots: blockedSlots ?? undefined,
+        bookings: bookings ?? undefined,
+        admins: admins ?? undefined,
+        customers: customers ?? undefined,
+        promoClaims: promoClaims ?? undefined,
+      },
+      { skipSettings: true },
+    );
+
+    // Migrate any inline receipts that might have been stored directly inside bookings
+    const migratedReceipts: Record<string, string> = {};
+    for (const b of data.bookings) {
+      if (b.receiptData) {
+        migratedReceipts[b.id] = b.receiptData;
+        b.hasReceipt = true;
+        if (!dirtyKeys.includes('bookings')) dirtyKeys.push('bookings');
+      }
+    }
+
+    const safeDirtyKeys = dirtyKeys.filter((k) => k !== 'settings');
+    if (safeDirtyKeys.length > 0 || Object.keys(migratedReceipts).length > 0) {
+      await persistRedisKeys(data, safeDirtyKeys, migratedReceipts);
+    }
+
+    if (options?.includeReceipts) {
+      await hydrateReceiptsFromRedis(data.bookings);
+    }
+
+    return data;
   }
 
   const [
@@ -983,6 +1158,24 @@ export async function loadPublicVenueStore(): Promise<
     blockedSlots: Array.isArray(blockedSlots) ? blockedSlots : [],
     bookings: Array.isArray(bookings) ? bookings : [],
   };
+}
+
+export async function saveDomainKeys(
+  partial: Partial<StoreData>,
+  dirtyKeys: StoreDomainKey[],
+  receiptWrites?: Record<string, string>,
+): Promise<void> {
+  if (!redisClient) {
+    const full = readLocalFileStore();
+    for (const key of dirtyKeys) {
+      if (partial[key] !== undefined) {
+        (full as unknown as Record<string, unknown>)[key] = partial[key];
+      }
+    }
+    writeLocalFileStore(full);
+    return;
+  }
+  await persistRedisKeys(partial, dirtyKeys, receiptWrites);
 }
 
 export async function saveStore(
