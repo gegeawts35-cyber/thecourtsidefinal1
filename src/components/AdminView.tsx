@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Award,
   Check,
   ClipboardList,
@@ -10,13 +11,14 @@ import {
   Plus,
   QrCode,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings as SettingsIcon,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { TCLogoMark } from './BrandMark';
 import {
   type AdminLogFilter,
@@ -32,6 +34,7 @@ import {
   type QueueFilter,
   type Settings,
   STAMP_GOAL,
+  type StorageMode,
 } from '../types';
 import {
   addDaysISO,
@@ -51,6 +54,7 @@ import {
 
 interface AdminViewProps {
   currentAdmin: AdminUser;
+  storageMode: StorageMode | null;
   tab: AdminTab;
   courts: Court[];
   settings: Settings;
@@ -74,7 +78,7 @@ interface AdminViewProps {
     customerId: string,
     payload: { delta?: number; stamps?: number },
   ) => Promise<void>;
-  onSaveSettings: (settings: Settings) => Promise<void>;
+  onSaveSettings: (settings: Settings) => Promise<boolean>;
   onUpdateCourt: (
     court: Court,
     patch: Partial<Pick<Court, 'name' | 'type' | 'rate' | 'active'>>,
@@ -104,6 +108,7 @@ interface AdminViewProps {
 
 export function AdminView({
   currentAdmin,
+  storageMode,
   tab,
   courts,
   settings,
@@ -213,20 +218,63 @@ export function AdminView({
   const [custPhone, setCustPhone] = useState('');
   const [custEmail, setCustEmail] = useState('');
 
+  const buildPaymentSnapshot = (s: Settings) => ({
+    sysFee: String(s.systemFee),
+    gcashName: s.gcashName || 'THE COURTSIDE ARENA',
+    gcash: s.gcashNumber,
+    gcashQrData: s.gcashQrData || '',
+    maribankName: s.maribankName || 'THE COURTSIDE ARENA',
+    maribank: s.maribankNumber,
+    maribankQrData: s.maribankQrData || '',
+  });
+
+  const lastSyncedPaymentRef = useRef(buildPaymentSnapshot(settings));
+
+  const hasUnsavedPaymentChanges =
+    sysFee !== lastSyncedPaymentRef.current.sysFee ||
+    gcashName !== lastSyncedPaymentRef.current.gcashName ||
+    gcash !== lastSyncedPaymentRef.current.gcash ||
+    gcashQrData !== lastSyncedPaymentRef.current.gcashQrData ||
+    maribankName !== lastSyncedPaymentRef.current.maribankName ||
+    maribank !== lastSyncedPaymentRef.current.maribank ||
+    maribankQrData !== lastSyncedPaymentRef.current.maribankQrData;
+
+  const hasUnsavedPaymentRef = useRef(false);
+  hasUnsavedPaymentRef.current = hasUnsavedPaymentChanges;
+
   useEffect(() => {
     setMyUsername(currentAdmin.username);
     setMyEmail(currentAdmin.email);
   }, [currentAdmin.username, currentAdmin.email]);
 
   useEffect(() => {
-    setSysFee(String(settings.systemFee));
-    setGcashName(settings.gcashName || 'THE COURTSIDE ARENA');
-    setGcash(settings.gcashNumber);
-    setGcashQrData(settings.gcashQrData || '');
-    setMaribankName(settings.maribankName || 'THE COURTSIDE ARENA');
-    setMaribank(settings.maribankNumber);
-    setMaribankQrData(settings.maribankQrData || '');
+    const nextSnap = buildPaymentSnapshot(settings);
+    if (hasUnsavedPaymentRef.current) {
+      return;
+    }
+    lastSyncedPaymentRef.current = nextSnap;
+    setSysFee(nextSnap.sysFee);
+    setGcashName(nextSnap.gcashName);
+    setGcash(nextSnap.gcash);
+    setGcashQrData(nextSnap.gcashQrData);
+    setMaribankName(nextSnap.maribankName);
+    setMaribank(nextSnap.maribank);
+    setMaribankQrData(nextSnap.maribankQrData);
   }, [settings]);
+
+  const handleDiscardPaymentDraft = () => {
+    const cleanSnap = buildPaymentSnapshot(settings);
+    lastSyncedPaymentRef.current = cleanSnap;
+    setSysFee(cleanSnap.sysFee);
+    setGcashName(cleanSnap.gcashName);
+    setGcash(cleanSnap.gcash);
+    setGcashQrData(cleanSnap.gcashQrData);
+    setGcashQrError(null);
+    setMaribankName(cleanSnap.maribankName);
+    setMaribank(cleanSnap.maribank);
+    setMaribankQrData(cleanSnap.maribankQrData);
+    setMaribankQrError(null);
+  };
 
   const handleQrFileChange = async (
     target: 'gcash' | 'maribank',
@@ -1825,6 +1873,30 @@ export function AdminView({
         {/* TAB 3: SETUP */}
         {tab === 'setup' && (
           <div className="space-y-3 sm:space-y-5">
+            {storageMode === 'vercel-ephemeral-tmp' && (
+              <div
+                role="alert"
+                className="bg-amberwarm-100/95 border border-amberwarm-600/35 rounded-2xl sm:rounded-3xl p-3.5 sm:p-4 shadow-sm flex items-start gap-3"
+              >
+                <div className="w-8 h-8 rounded-xl bg-amberwarm-600/15 text-amberwarm-600 flex items-center justify-center shrink-0 mt-0.5">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <p className="font-display font-bold text-sm sm:text-base text-forest-950 leading-snug">
+                    Temporary Storage Active — Changes Will Reset on Refresh
+                  </p>
+                  <p className="text-[11.5px] sm:text-xs text-forest-900/85 leading-relaxed">
+                    This Vercel deployment is not yet receiving your Upstash Redis REST credentials,
+                    so QR uploads, settings, and bookings are stored only in temporary serverless
+                    memory. In your Vercel dashboard, open <strong>Storage</strong> to verify your
+                    Upstash for Redis database is connected to <strong>Production</strong>, then
+                    open <strong>Deployments</strong> and click <strong>Redeploy</strong> so the
+                    database variables take effect.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Signed-in Admin Account & Credentials */}
             <div className="bg-white border border-forest-800/10 rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 shadow-card space-y-3 sm:space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
@@ -2159,27 +2231,68 @@ export function AdminView({
                 </div>
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  disabled={isSetupBusy('settings') || gcashQrBusy || maribankQrBusy}
-                  onClick={() =>
-                    runSetupTask('settings', () =>
-                      onSaveSettings({
-                        systemFee: Math.round(Math.max(0, Number(sysFee) || 0)),
-                        gcashName: gcashName.trim() || 'THE COURTSIDE ARENA',
-                        gcashNumber: gcash,
-                        gcashQrData,
-                        maribankName: maribankName.trim() || 'THE COURTSIDE ARENA',
-                        maribankNumber: maribank,
-                        maribankQrData,
-                      }),
-                    )
-                  }
-                  className="min-h-[38px] sm:min-h-0 sm:h-[38px] px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 disabled:opacity-50 text-cream-50 text-xs font-extrabold transition cursor-pointer"
-                >
-                  {isSetupBusy('settings') ? 'Saving...' : 'Save Payment Details'}
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-forest-800/8">
+                <div className="min-w-0">
+                  {hasUnsavedPaymentChanges ? (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amberwarm-100 border border-amberwarm-600/25 text-amberwarm-600 text-[11px] font-extrabold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amberwarm-600 shrink-0" aria-hidden="true" />
+                      <span>Unsaved changes — click Save Payment Details</span>
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-forest-800/55">
+                      All payment details &amp; QR pictures are saved.
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 ml-auto shrink-0">
+                  {hasUnsavedPaymentChanges && (
+                    <button
+                      type="button"
+                      disabled={isSetupBusy('settings')}
+                      onClick={handleDiscardPaymentDraft}
+                      className="min-h-[38px] sm:min-h-0 sm:h-[38px] px-3 py-2 rounded-xl bg-cream-100 hover:bg-cream-200 border border-forest-800/12 disabled:opacity-50 text-forest-900 text-xs font-bold transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                      <span>Discard</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSetupBusy('settings') || gcashQrBusy || maribankQrBusy}
+                    onClick={() =>
+                      runSetupTask('settings', async () => {
+                        const payload: Settings = {
+                          systemFee: Math.round(Math.max(0, Number(sysFee) || 0)),
+                          gcashName: gcashName.trim() || 'THE COURTSIDE ARENA',
+                          gcashNumber: gcash.trim(),
+                          gcashQrData,
+                          maribankName: maribankName.trim() || 'THE COURTSIDE ARENA',
+                          maribankNumber: maribank.trim(),
+                          maribankQrData,
+                        };
+                        const ok = await onSaveSettings(payload);
+                        if (ok) {
+                          const savedSnap = buildPaymentSnapshot(payload);
+                          lastSyncedPaymentRef.current = savedSnap;
+                          setSysFee(savedSnap.sysFee);
+                          setGcashName(savedSnap.gcashName);
+                          setGcash(savedSnap.gcash);
+                          setGcashQrData(savedSnap.gcashQrData);
+                          setMaribankName(savedSnap.maribankName);
+                          setMaribank(savedSnap.maribank);
+                          setMaribankQrData(savedSnap.maribankQrData);
+                        }
+                      })
+                    }
+                    className={`min-h-[38px] sm:min-h-0 sm:h-[38px] px-4 py-2 rounded-xl disabled:opacity-50 text-xs font-extrabold transition cursor-pointer ${
+                      hasUnsavedPaymentChanges
+                        ? 'bg-tangerine-500 hover:bg-tangerine-600 text-white shadow-tangerine'
+                        : 'bg-forest-800 hover:bg-forest-900 text-cream-50'
+                    }`}
+                  >
+                    {isSetupBusy('settings') ? 'Saving...' : 'Save Payment Details'}
+                  </button>
+                </div>
               </div>
             </div>
 

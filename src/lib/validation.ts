@@ -253,7 +253,7 @@ export async function compressQrImage(file: File): Promise<string> {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Image optimization is not supported in this browser.');
 
-  const maxTargetLen = VALIDATION_LIMITS.qrMaxLength - 15000;
+  const maxTargetLen = Math.min(240000, VALIDATION_LIMITS.qrMaxLength - 15000);
 
   // Prefer crisp lossless PNG first for sharp QR modules
   for (const maxSide of [760, 620, 500]) {

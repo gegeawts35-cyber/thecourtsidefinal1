@@ -72,6 +72,7 @@ import {
   type Settings,
   type SlotAvailability,
   STAMP_GOAL,
+  type StorageMode,
   type WalletMethod,
 } from './types';
 
@@ -117,6 +118,7 @@ function JRCCApp() {
   // Admin auth state (Email/Username + Password via Express API)
   const [adminToken, setAdminToken] = useState<string | null>(() => getSavedAdminToken());
   const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
+  const [storageMode, setStorageMode] = useState<StorageMode | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -239,6 +241,9 @@ function JRCCApp() {
     const data = await fetchAdminOverviewApi(token);
     if (reqId !== adminOverviewReqIdRef.current) return;
     lastAdminFetchRef.current = Date.now();
+    if (data.storage) {
+      setStorageMode(data.storage);
+    }
     if (typeof data.version === 'number' && data.version > lastServerVersionRef.current) {
       lastServerVersionRef.current = data.version;
     }
@@ -360,9 +365,10 @@ function JRCCApp() {
     let active = true;
     const token = getSavedAdminToken();
     fetchAdminMeApi(token)
-      .then(({ admin }) => {
+      .then(({ admin, storage }) => {
         if (!active) return;
         setCurrentAdmin(admin);
+        if (storage) setStorageMode(storage);
         if (token) setAdminToken(token);
         let shouldRestoreAdminView = false;
         try {
@@ -539,8 +545,9 @@ function JRCCApp() {
 
       syncInFlightRef.current = true;
       try {
-        const { version } = await fetchSyncVersionApi();
+        const { version, storage } = await fetchSyncVersionApi();
         if (!active) return;
+        if (storage) setStorageMode(storage);
 
         const hasChanged =
           forceRefresh ||
@@ -1113,6 +1120,7 @@ function JRCCApp() {
       {phase === 'admin' && currentAdmin && (
         <AdminView
           currentAdmin={currentAdmin}
+          storageMode={storageMode}
           tab={adminTab}
           courts={courts}
           settings={settings}
@@ -1143,10 +1151,13 @@ function JRCCApp() {
             try {
               const { settings: saved } = await saveSettingsApi(adminToken, next);
               setSettings(saved);
+              lastServerVersionRef.current += 1;
               broadcastCourtsideSync();
               showToast('Payment accounts & QR codes updated.');
+              return true;
             } catch (err) {
               handleAdminMutationError(err, 'Failed to save settings.');
+              return false;
             }
           }}
           onUpdateCourt={async (court, patch) => {
