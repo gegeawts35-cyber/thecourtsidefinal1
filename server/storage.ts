@@ -1,0 +1,817 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import dotenv from 'dotenv';
+import { Redis } from '@upstash/redis';
+
+const IS_VERCEL = process.env.VERCEL === '1' || Boolean(process.env.VERCEL_ENV);
+
+if (!IS_VERCEL) {
+  dotenv.config();
+}
+
+export const DATA_DIR = IS_VERCEL
+  ? path.join(os.tmpdir(), 'courtside-data')
+  : path.resolve(process.cwd(), 'data');
+export const DATA_FILE = path.join(DATA_DIR, 'store.json');
+
+export const OWNER_EMAIL = (process.env.ADMIN_EMAIL || 'admin@jrcc.com').trim().toLowerCase();
+export const OWNER_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim().toLowerCase();
+export const OWNER_PASSWORD = process.env.ADMIN_PASSWORD || 'jrcc2026';
+
+export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export const VALID_HOURS = new Set([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+export const MAX_SLOTS = 16;
+export const RECEIPT_MAX_LEN = 250000;
+export const QR_IMAGE_MAX_LEN = 320000;
+export const SAFE_RASTER_DATA_URI_RE = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+export const SESSION_TTL_SEC = 12 * 60 * 60;
+export const SESSION_TTL_MS = SESSION_TTL_SEC * 1000;
+export const LOGIN_WINDOW_SEC = 15 * 60;
+export const LOGIN_WINDOW_MS = LOGIN_WINDOW_SEC * 1000;
+export const MAX_LOGIN_ATTEMPTS = 15;
+
+export interface CourtRecord {
+  id: string;
+  name: string;
+  type: string;
+  rate: number;
+  active: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface SettingsRecord {
+  systemFee: number;
+  gcashName: string;
+  gcashNumber: string;
+  gcashQrData: string;
+  maribankName: string;
+  maribankNumber: string;
+  maribankQrData: string;
+  updatedAt: string;
+}
+
+export interface BlockedSlotRecord {
+  id: string;
+  date: string;
+  courtId: string;
+  hour: number;
+  reason: string;
+  createdAt: string;
+}
+
+export interface BookingSlotRecord {
+  courtId: string;
+  courtName: string;
+  hour: number;
+  rate: number;
+}
+
+export interface BookingRecord {
+  id: string;
+  playerName: string;
+  phone: string;
+  normalizedPhone: string;
+  email: string;
+  notes: string;
+  date: string;
+  slots: BookingSlotRecord[];
+  subtotal: number;
+  systemFee: number;
+  total: number;
+  paymentMethod: string;
+  status: 'Verifying' | 'Confirmed' | 'Cancelled';
+  isWalkIn: boolean;
+  receiptData: string;
+  hasReceipt?: boolean;
+  stampAwarded?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminAccountRecord {
+  id: string;
+  username: string;
+  email: string;
+  name: string;
+  role: 'owner' | 'staff';
+  passwordSalt: string;
+  passwordHash: string;
+  createdAt: string;
+}
+
+export interface PromoVoucherClaimRecord {
+  id: string;
+  code: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  stampsAtClaim: number;
+  status: 'Pending' | 'Accepted' | 'Rejected';
+  submittedAt: string;
+  resolvedAt?: string;
+}
+
+export interface CustomerRecord {
+  id: string;
+  name: string;
+  phone: string;
+  normalizedPhone: string;
+  email: string;
+  stamps: number;
+  totalRedeemed: number;
+  activeVoucherCode?: string;
+  activeVoucherCreatedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoreData {
+  settings: SettingsRecord;
+  courts: CourtRecord[];
+  blockedSlots: BlockedSlotRecord[];
+  bookings: BookingRecord[];
+  admins: AdminAccountRecord[];
+  customers: CustomerRecord[];
+  promoClaims: PromoVoucherClaimRecord[];
+}
+
+export type StoreDomainKey =
+  | 'settings'
+  | 'courts'
+  | 'blockedSlots'
+  | 'bookings'
+  | 'admins'
+  | 'customers'
+  | 'promoClaims';
+
+export interface SessionInfo {
+  adminId: string;
+  email: string;
+  username: string;
+  name: string;
+  role: 'owner' | 'staff';
+  expiresAt: number;
+}
+
+// ---------- Validation & Crypto Helpers ----------
+
+export function validateQrDataUri(raw: unknown): string | null {
+  if (raw === undefined || raw === null || raw === '') return '';
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > QR_IMAGE_MAX_LEN) return null;
+  if (!SAFE_RASTER_DATA_URI_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function validateReceiptDataUri(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > RECEIPT_MAX_LEN) return null;
+  if (!SAFE_RASTER_DATA_URI_RE.test(trimmed)) return null;
+  return trimmed;
+}
+
+export function isValidISODate(iso: string): boolean {
+  if (!DATE_RE.test(iso)) return false;
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
+export function hashPassword(password: string, salt?: string): { salt: string; hash: string } {
+  const actualSalt = salt || crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, actualSalt, 64).toString('hex');
+  return { salt: actualSalt, hash };
+}
+
+export function verifyPassword(password: string, salt: string, expectedHash: string): boolean {
+  const computed = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHash, 'hex');
+  if (computed.length !== expected.length) return false;
+  return crypto.timingSafeEqual(computed, expected);
+}
+
+export function normalizePHMobile(raw: string): string {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (digits.startsWith('63') && digits.length >= 12) digits = digits.slice(2);
+  if (digits.startsWith('0') && digits.length >= 11) digits = digits.slice(1);
+  return digits;
+}
+
+export function formatPHMobile(digits: string): string {
+  return `+63 ${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+}
+
+export function normalizeName(raw: string): string {
+  return String(raw || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function createInitialStore(): StoreData {
+  const now = new Date().toISOString();
+  const ownerCred = hashPassword(OWNER_PASSWORD);
+  return {
+    settings: {
+      systemFee: 50,
+      gcashName: 'THE COURTSIDE ARENA',
+      gcashNumber: '0917 884 2910',
+      gcashQrData: '',
+      maribankName: 'THE COURTSIDE ARENA',
+      maribankNumber: '0918 552 7419',
+      maribankQrData: '',
+      updatedAt: now,
+    },
+    courts: [
+      {
+        id: 'c1',
+        name: 'Court #1',
+        type: 'Indoor Pro Cushion',
+        rate: 150,
+        active: true,
+        sortOrder: 1,
+        updatedAt: now,
+      },
+      {
+        id: 'c2',
+        name: 'Court #2',
+        type: 'Indoor Pro Cushion',
+        rate: 150,
+        active: true,
+        sortOrder: 2,
+        updatedAt: now,
+      },
+    ],
+    blockedSlots: [],
+    bookings: [],
+    admins: [
+      {
+        id: 'owner',
+        username: OWNER_USERNAME,
+        email: OWNER_EMAIL,
+        name: 'Club Owner',
+        role: 'owner',
+        passwordSalt: ownerCred.salt,
+        passwordHash: ownerCred.hash,
+        createdAt: now,
+      },
+    ],
+    customers: [],
+    promoClaims: [],
+  };
+}
+
+function normalizeSettings(rawSettings: unknown): { settings: SettingsRecord; migrated: boolean } {
+  const defaultSettings = createInitialStore().settings;
+  if (!rawSettings || typeof rawSettings !== 'object') {
+    return { settings: defaultSettings, migrated: true };
+  }
+  const obj = rawSettings as Record<string, unknown>;
+  const legacyMaya =
+    typeof obj.mayaNumber === 'string' && obj.mayaNumber.trim()
+      ? obj.mayaNumber.trim().slice(0, 32)
+      : '';
+  const rawMariNumber =
+    typeof obj.maribankNumber === 'string' && obj.maribankNumber.trim()
+      ? obj.maribankNumber.trim().slice(0, 32)
+      : '';
+  const migrated =
+    'mayaNumber' in obj || !('maribankNumber' in obj) || !('gcashName' in obj);
+
+  return {
+    migrated,
+    settings: {
+      systemFee:
+        typeof obj.systemFee === 'number' && Number.isFinite(obj.systemFee) && obj.systemFee >= 0
+          ? Math.round(obj.systemFee)
+          : defaultSettings.systemFee,
+      gcashName:
+        typeof obj.gcashName === 'string' && obj.gcashName.trim()
+          ? obj.gcashName.trim().slice(0, 80)
+          : defaultSettings.gcashName,
+      gcashNumber:
+        typeof obj.gcashNumber === 'string' && obj.gcashNumber.trim()
+          ? obj.gcashNumber.trim().slice(0, 32)
+          : defaultSettings.gcashNumber,
+      gcashQrData: validateQrDataUri(obj.gcashQrData) ?? '',
+      maribankName:
+        typeof obj.maribankName === 'string' && obj.maribankName.trim()
+          ? obj.maribankName.trim().slice(0, 80)
+          : defaultSettings.maribankName,
+      maribankNumber: rawMariNumber || legacyMaya || defaultSettings.maribankNumber,
+      maribankQrData: validateQrDataUri(obj.maribankQrData) ?? '',
+      updatedAt:
+        typeof obj.updatedAt === 'string' && obj.updatedAt.trim()
+          ? obj.updatedAt
+          : defaultSettings.updatedAt,
+    },
+  };
+}
+
+function normalizeStore(raw: Partial<StoreData> | null | undefined): {
+  data: StoreData;
+  dirtyKeys: StoreDomainKey[];
+} {
+  const dirty = new Set<StoreDomainKey>();
+  const initial = createInitialStore();
+  const parsed: StoreData = {
+    settings: initial.settings,
+    courts: Array.isArray(raw?.courts) && raw.courts.length > 0 ? raw.courts : initial.courts,
+    blockedSlots: Array.isArray(raw?.blockedSlots) ? raw.blockedSlots : [],
+    bookings: Array.isArray(raw?.bookings) ? raw.bookings : [],
+    admins: Array.isArray(raw?.admins) && raw.admins.length > 0 ? raw.admins : initial.admins,
+    customers: Array.isArray(raw?.customers) ? raw.customers : [],
+    promoClaims: Array.isArray(raw?.promoClaims) ? raw.promoClaims : [],
+  };
+
+  if (!Array.isArray(raw?.courts) || raw.courts.length === 0) dirty.add('courts');
+  if (!Array.isArray(raw?.blockedSlots)) dirty.add('blockedSlots');
+  if (!Array.isArray(raw?.bookings)) dirty.add('bookings');
+  if (!Array.isArray(raw?.customers)) dirty.add('customers');
+  if (!Array.isArray(raw?.promoClaims)) dirty.add('promoClaims');
+  if (!Array.isArray(raw?.admins) || raw.admins.length === 0) dirty.add('admins');
+
+  const normSettings = normalizeSettings(raw?.settings);
+  parsed.settings = normSettings.settings;
+  if (normSettings.migrated) dirty.add('settings');
+
+  for (const b of parsed.bookings) {
+    if (!b.isWalkIn && !b.normalizedPhone && b.phone) {
+      const d = normalizePHMobile(b.phone);
+      if (d.length === 10) {
+        b.normalizedPhone = d;
+        dirty.add('bookings');
+      }
+    }
+  }
+
+  for (const c of parsed.customers) {
+    if (!c.normalizedPhone && c.phone) {
+      const d = normalizePHMobile(c.phone);
+      if (d.length === 10) {
+        c.normalizedPhone = d;
+        dirty.add('customers');
+      }
+    }
+    if (typeof c.stamps !== 'number' || !Number.isFinite(c.stamps)) {
+      c.stamps = 0;
+      dirty.add('customers');
+    }
+    const clamped = Math.max(0, Math.min(10, Math.floor(c.stamps)));
+    if (clamped !== c.stamps) {
+      c.stamps = clamped;
+      dirty.add('customers');
+    }
+    if (typeof c.totalRedeemed !== 'number' || !Number.isFinite(c.totalRedeemed)) {
+      c.totalRedeemed = 0;
+      dirty.add('customers');
+    }
+    if (c.stamps >= 10 && !c.activeVoucherCode) {
+      c.activeVoucherCode = `JRCC-GOLD-${Date.now().toString(36).slice(-4).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      c.activeVoucherCreatedAt = new Date().toISOString();
+      dirty.add('customers');
+    }
+  }
+
+  // Keep owner account present and synced with explicit env vars
+  let ownerAccount =
+    parsed.admins.find((a) => a.id === 'owner') || parsed.admins.find((a) => a.role === 'owner');
+  if (!ownerAccount) {
+    const cred = hashPassword(OWNER_PASSWORD);
+    ownerAccount = {
+      id: 'owner',
+      username: OWNER_USERNAME,
+      email: OWNER_EMAIL,
+      name: 'Club Owner',
+      role: 'owner',
+      passwordSalt: cred.salt,
+      passwordHash: cred.hash,
+      createdAt: new Date().toISOString(),
+    };
+    parsed.admins.unshift(ownerAccount);
+    dirty.add('admins');
+  } else if (process.env.ADMIN_EMAIL || process.env.ADMIN_USERNAME || process.env.ADMIN_PASSWORD) {
+    let changed = false;
+    if (process.env.ADMIN_EMAIL && ownerAccount.email !== OWNER_EMAIL) {
+      ownerAccount.email = OWNER_EMAIL;
+      changed = true;
+    }
+    if (process.env.ADMIN_USERNAME && ownerAccount.username !== OWNER_USERNAME) {
+      ownerAccount.username = OWNER_USERNAME;
+      changed = true;
+    }
+    if (
+      process.env.ADMIN_PASSWORD &&
+      !verifyPassword(OWNER_PASSWORD, ownerAccount.passwordSalt, ownerAccount.passwordHash)
+    ) {
+      const cred = hashPassword(OWNER_PASSWORD);
+      ownerAccount.passwordSalt = cred.salt;
+      ownerAccount.passwordHash = cred.hash;
+      changed = true;
+    }
+    if (changed) dirty.add('admins');
+  }
+
+  return { data: parsed, dirtyKeys: Array.from(dirty) };
+}
+
+// ---------- Upstash Redis Client & Key Layout ----------
+
+const KEY_PREFIX =
+  (process.env.REDIS_KEY_PREFIX || 'courtside').trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'courtside';
+
+const REDIS_KEYS: Record<StoreDomainKey, string> = {
+  settings: `${KEY_PREFIX}:v1:settings`,
+  courts: `${KEY_PREFIX}:v1:courts`,
+  blockedSlots: `${KEY_PREFIX}:v1:blockedSlots`,
+  bookings: `${KEY_PREFIX}:v1:bookings`,
+  admins: `${KEY_PREFIX}:v1:admins`,
+  customers: `${KEY_PREFIX}:v1:customers`,
+  promoClaims: `${KEY_PREFIX}:v1:promoClaims`,
+};
+
+const VERSION_REDIS_KEY = `${KEY_PREFIX}:v1:version`;
+
+function receiptRedisKey(bookingId: string): string {
+  return `${KEY_PREFIX}:v1:receipt:${bookingId}`;
+}
+
+function tokenHash(raw: string): string {
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+function sessionRedisKey(token: string): string {
+  return `${KEY_PREFIX}:v1:session:${tokenHash(token)}`;
+}
+
+function rateLimitRedisKey(ip: string): string {
+  return `${KEY_PREFIX}:v1:ratelimit:${tokenHash(ip || 'unknown').slice(0, 24)}`;
+}
+
+const redisUrl = (process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || '').trim();
+const redisToken = (
+  process.env.UPSTASH_REDIS_REST_TOKEN ||
+  process.env.KV_REST_API_TOKEN ||
+  ''
+).trim();
+
+const redisClient: Redis | null =
+  redisUrl && redisToken
+    ? new Redis({
+        url: redisUrl,
+        token: redisToken,
+      })
+    : null;
+
+export function getStorageMode(): 'upstash-redis' | 'vercel-ephemeral-tmp' | 'local-file' {
+  if (redisClient) return 'upstash-redis';
+  return IS_VERCEL ? 'vercel-ephemeral-tmp' : 'local-file';
+}
+
+// ---------- Local JSON File Fallback ----------
+
+let localSyncVersion = 1;
+const localSessions = new Map<string, SessionInfo>();
+const localLoginAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function pruneLocalMaps(): void {
+  const now = Date.now();
+  for (const [tok, info] of localSessions.entries()) {
+    if (info.expiresAt < now) localSessions.delete(tok);
+  }
+  for (const [key, entry] of localLoginAttempts.entries()) {
+    if (entry.resetAt < now) localLoginAttempts.delete(key);
+  }
+}
+
+function readLocalFileStore(): StoreData {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(DATA_FILE)) {
+    const initial = createInitialStore();
+    writeLocalFileStore(initial);
+    return initial;
+  }
+  try {
+    const raw = fs.readFileSync(DATA_FILE, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<StoreData>;
+    const { data, dirtyKeys } = normalizeStore(parsed);
+    if (dirtyKeys.length > 0) {
+      writeLocalFileStore(data);
+    }
+    return data;
+  } catch {
+    const fresh = createInitialStore();
+    writeLocalFileStore(fresh);
+    return fresh;
+  }
+}
+
+function writeLocalFileStore(data: StoreData): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const tmpFile = `${DATA_FILE}.${process.pid}.${Date.now()}.${crypto.randomBytes(3).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmpFile, DATA_FILE);
+    localSyncVersion += 1;
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {}
+    throw err;
+  }
+}
+
+// ---------- Unified Async Store Operations ----------
+
+async function persistRedisKeys(
+  data: StoreData,
+  dirtyKeys: StoreDomainKey[],
+  receiptWrites?: Record<string, string>,
+): Promise<void> {
+  if (!redisClient) return;
+  const pipe = redisClient.pipeline();
+  let ops = 0;
+
+  for (const key of dirtyKeys) {
+    if (key === 'bookings') {
+      // Keep the bookings index lightweight in Redis; screenshots live under courtside:v1:receipt:<id>
+      const compactBookings = data.bookings.map((b) => ({
+        ...b,
+        hasReceipt: Boolean(b.hasReceipt || b.receiptData),
+        receiptData: '',
+      }));
+      pipe.set(REDIS_KEYS.bookings, compactBookings);
+      ops += 1;
+    } else {
+      pipe.set(REDIS_KEYS[key], data[key]);
+      ops += 1;
+    }
+  }
+
+  if (receiptWrites) {
+    for (const [bookingId, receiptData] of Object.entries(receiptWrites)) {
+      if (receiptData) {
+        pipe.set(receiptRedisKey(bookingId), receiptData);
+        ops += 1;
+      }
+    }
+  }
+
+  if (ops > 0) {
+    pipe.incr(VERSION_REDIS_KEY);
+    await pipe.exec();
+  }
+}
+
+export async function getSyncVersion(): Promise<number> {
+  if (!redisClient) {
+    return localSyncVersion;
+  }
+  const raw = await redisClient.get<number | string>(VERSION_REDIS_KEY);
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+}
+
+export async function getBookingReceipt(bookingId: string): Promise<string | null> {
+  if (!bookingId) return null;
+  if (!redisClient) {
+    const store = readLocalFileStore();
+    const found = store.bookings.find((b) => b.id === bookingId);
+    return found?.receiptData || null;
+  }
+  const raw = await redisClient.get<string>(receiptRedisKey(bookingId));
+  return typeof raw === 'string' && raw.length > 0 ? raw : null;
+}
+
+async function hydrateReceiptsFromRedis(bookings: BookingRecord[]): Promise<void> {
+  if (!redisClient) return;
+  const targets = bookings.filter((b) => !b.receiptData && (b.hasReceipt || !b.isWalkIn));
+  if (targets.length === 0) return;
+
+  const CHUNK_SIZE = 20;
+  for (let i = 0; i < targets.length; i += CHUNK_SIZE) {
+    const chunk = targets.slice(i, i + CHUNK_SIZE);
+    const keys = chunk.map((b) => receiptRedisKey(b.id));
+    const values = await redisClient.mget<(string | null)[]>(...keys);
+    chunk.forEach((b, idx) => {
+      const val = values[idx];
+      if (typeof val === 'string' && val.length > 0) {
+        b.receiptData = val;
+        b.hasReceipt = true;
+      }
+    });
+  }
+}
+
+export async function loadStore(options?: { includeReceipts?: boolean }): Promise<StoreData> {
+  if (!redisClient) {
+    return readLocalFileStore();
+  }
+
+  const [settings, courts, blockedSlots, bookings, admins, customers, promoClaims] =
+    await redisClient.mget<
+      [
+        SettingsRecord | null,
+        CourtRecord[] | null,
+        BlockedSlotRecord[] | null,
+        BookingRecord[] | null,
+        AdminAccountRecord[] | null,
+        CustomerRecord[] | null,
+        PromoVoucherClaimRecord[] | null,
+      ]
+    >(
+      REDIS_KEYS.settings,
+      REDIS_KEYS.courts,
+      REDIS_KEYS.blockedSlots,
+      REDIS_KEYS.bookings,
+      REDIS_KEYS.admins,
+      REDIS_KEYS.customers,
+      REDIS_KEYS.promoClaims,
+    );
+
+  const { data, dirtyKeys } = normalizeStore({
+    settings: settings ?? undefined,
+    courts: courts ?? undefined,
+    blockedSlots: blockedSlots ?? undefined,
+    bookings: bookings ?? undefined,
+    admins: admins ?? undefined,
+    customers: customers ?? undefined,
+    promoClaims: promoClaims ?? undefined,
+  });
+
+  // Migrate any inline receipts that might have been stored directly inside bookings
+  const migratedReceipts: Record<string, string> = {};
+  for (const b of data.bookings) {
+    if (b.receiptData) {
+      migratedReceipts[b.id] = b.receiptData;
+      b.hasReceipt = true;
+      if (!dirtyKeys.includes('bookings')) dirtyKeys.push('bookings');
+    }
+  }
+
+  if (dirtyKeys.length > 0 || Object.keys(migratedReceipts).length > 0) {
+    await persistRedisKeys(data, dirtyKeys, migratedReceipts);
+  }
+
+  if (options?.includeReceipts) {
+    await hydrateReceiptsFromRedis(data.bookings);
+  }
+
+  return data;
+}
+
+export async function loadPublicVenueStore(): Promise<
+  Pick<StoreData, 'settings' | 'courts' | 'blockedSlots' | 'bookings'>
+> {
+  if (!redisClient) {
+    const data = readLocalFileStore();
+    return {
+      settings: data.settings,
+      courts: data.courts,
+      blockedSlots: data.blockedSlots,
+      bookings: data.bookings,
+    };
+  }
+
+  const [settings, courts, blockedSlots, bookings] = await redisClient.mget<
+    [
+      SettingsRecord | null,
+      CourtRecord[] | null,
+      BlockedSlotRecord[] | null,
+      BookingRecord[] | null,
+    ]
+  >(REDIS_KEYS.settings, REDIS_KEYS.courts, REDIS_KEYS.blockedSlots, REDIS_KEYS.bookings);
+
+  if (!settings || !Array.isArray(courts) || courts.length === 0) {
+    const full = await loadStore({ includeReceipts: false });
+    return {
+      settings: full.settings,
+      courts: full.courts,
+      blockedSlots: full.blockedSlots,
+      bookings: full.bookings,
+    };
+  }
+
+  const normSettings = normalizeSettings(settings);
+  if (normSettings.migrated) {
+    await redisClient.set(REDIS_KEYS.settings, normSettings.settings);
+  }
+
+  return {
+    settings: normSettings.settings,
+    courts,
+    blockedSlots: Array.isArray(blockedSlots) ? blockedSlots : [],
+    bookings: Array.isArray(bookings) ? bookings : [],
+  };
+}
+
+export async function saveStore(
+  data: StoreData,
+  dirtyKeys?: StoreDomainKey[],
+  receiptWrites?: Record<string, string>,
+): Promise<void> {
+  if (!redisClient) {
+    writeLocalFileStore(data);
+    return;
+  }
+
+  const keysToWrite: StoreDomainKey[] =
+    dirtyKeys && dirtyKeys.length > 0
+      ? dirtyKeys
+      : ['settings', 'courts', 'blockedSlots', 'bookings', 'admins', 'customers', 'promoClaims'];
+
+  await persistRedisKeys(data, keysToWrite, receiptWrites);
+}
+
+// ---------- Serverless-Safe Admin Sessions & Login Rate Limit ----------
+
+export async function saveAdminSession(token: string, info: SessionInfo): Promise<void> {
+  if (!redisClient) {
+    pruneLocalMaps();
+    localSessions.set(token, info);
+    return;
+  }
+  await redisClient.set(sessionRedisKey(token), info, { ex: SESSION_TTL_SEC });
+}
+
+export async function getAdminSession(token: string): Promise<SessionInfo | null> {
+  if (!redisClient) {
+    pruneLocalMaps();
+    const info = localSessions.get(token);
+    if (!info) return null;
+    if (info.expiresAt < Date.now()) {
+      localSessions.delete(token);
+      return null;
+    }
+    return info;
+  }
+  const info = await redisClient.get<SessionInfo>(sessionRedisKey(token));
+  if (!info || typeof info.expiresAt !== 'number' || info.expiresAt < Date.now()) {
+    if (info) await redisClient.del(sessionRedisKey(token));
+    return null;
+  }
+  return info;
+}
+
+export async function deleteAdminSession(token: string): Promise<void> {
+  if (!redisClient) {
+    localSessions.delete(token);
+    return;
+  }
+  await redisClient.del(sessionRedisKey(token));
+}
+
+export function clearLocalSessionsForAdmin(adminId: string): void {
+  for (const [tok, s] of localSessions.entries()) {
+    if (s.adminId === adminId) localSessions.delete(tok);
+  }
+}
+
+export async function isLoginRateLimited(clientIp: string): Promise<boolean> {
+  if (!redisClient) {
+    pruneLocalMaps();
+    const entry = localLoginAttempts.get(clientIp);
+    return Boolean(entry && entry.count >= MAX_LOGIN_ATTEMPTS && entry.resetAt > Date.now());
+  }
+  const count = await redisClient.get<number>(rateLimitRedisKey(clientIp));
+  return typeof count === 'number' && count >= MAX_LOGIN_ATTEMPTS;
+}
+
+export async function recordFailedLogin(clientIp: string): Promise<void> {
+  if (!redisClient) {
+    pruneLocalMaps();
+    const now = Date.now();
+    const prev = localLoginAttempts.get(clientIp);
+    localLoginAttempts.set(clientIp, {
+      count: prev && prev.resetAt > now ? prev.count + 1 : 1,
+      resetAt: prev && prev.resetAt > now ? prev.resetAt : now + LOGIN_WINDOW_MS,
+    });
+    return;
+  }
+  const key = rateLimitRedisKey(clientIp);
+  const nextCount = await redisClient.incr(key);
+  if (nextCount === 1) {
+    await redisClient.expire(key, LOGIN_WINDOW_SEC);
+  }
+}
+
+export async function clearLoginRateLimit(clientIp: string): Promise<void> {
+  if (!redisClient) {
+    localLoginAttempts.delete(clientIp);
+    return;
+  }
+  await redisClient.del(rateLimitRedisKey(clientIp));
+}

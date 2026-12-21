@@ -1,0 +1,180 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  /* Primary Midnight Court Navy & Pro Blue scale (matched to The Courtside logo) */
+  --color-forest-950: #03152E;
+  --color-forest-900: #041E42;
+  --color-forest-800: #072B5C;
+  --color-forest-700: #0B4684;
+  --color-forest-600: #0EA5E9;
+  --color-forest-100: #E6F2FC;
+
+  /* Crisp Ice White & Cool Mist canvas scale */
+  --color-cream-50: #F4F8FC;
+  --color-cream-100: #EAF2FA;
+  --color-cream-200: #D7E8F8;
+  --color-cream-300: #BDD9F2;
+
+  /* Balanced Athletic Pickleball Lime status accents (WCAG AA on light cards) */
+  --color-sage-100: #ECFCCB;
+  --color-sage-500: #65A30D;
+  --color-sage-600: #3F6212;
+
+  /* Clean Crimson-Coral for cancellations, closed slots, and alerts */
+  --color-clay-100: #FDECEC;
+  --color-clay-500: #D63B2F;
+  --color-clay-600: #B4281E;
+
+  /* Pending verification amber */
+  --color-amberwarm-100: #FEF3D6;
+  --color-amberwarm-600: #B57409;
+
+  /* High Line Tangerine (#D45D00) restrained accent scale */
+  --color-tangerine-50: #FFF5ED;
+  --color-tangerine-100: #FFE4CC;
+  --color-tangerine-200: #FCCBA3;
+  --color-tangerine-400: #F27D24;
+  --color-tangerine-500: #D45D00;
+  --color-tangerine-600: #B84D00;
+  --color-tangerine-700: #963D00;
+
+  /* Preserved Trophy Gold for 10-Stamp Promo Voucher rewards */
+  --color-gold-50: #FFFBEB;
+  --color-gold-100: #FEF3C7;
+  --color-gold-200: #FDE68A;
+  --color-gold-400: #EAB308;
+  --color-gold-500: #CA8A04;
+  --color-gold-600: #A16207;
+  --color-gold-700: #78350F;
+
+  --shadow-card: 0 10px 28px -14px rgba(3, 21, 46, 0.12), 0 2px 6px -2px rgba(3, 21, 46, 0.05);
+  --shadow-soft: 0 16px 36px -14px rgba(3, 21, 46, 0.16), 0 3px 10px -4px rgba(3, 21, 46, 0.06);
+  --shadow-float: 0 20px 42px -14px rgba(3, 21, 46, 0.30);
+  --shadow-tangerine: 0 12px 26px -10px rgba(212, 93, 0, 0.44);
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+body {
+  background-color: #F4F8FC;
+  color: #03152E;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #D45D00;
+  outline-offset: 2px;
+}
+
+.court-lines-bg {
+  background-image:
+    linear-gradient(to right, rgba(4, 30, 66, 0.042) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(4, 30, 66, 0.042) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(4, 30, 66, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), var(--shadow-card);
+}
+
+.glass-white {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+  border: 1px solid rgba(4, 30, 66, 0.085);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), var(--shadow-card);
+}
+
+.tap-target {
+  min-height: 44px;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.22s ease-out forwards;
+}
+
+/* Scope 16:9 minimal-scroll framing safely to desktop/laptop viewports */
+@media (min-width: 1024px) and (min-height: 680px) {
+  .desktop-fit-screen {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .desktop-16-9-rail {
+    max-width: min(1280px, calc(100dvh * 16 / 9));
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 1023px), (max-height: 679px) {
+  .desktop-16-9-rail {
+    max-width: 80rem;
+    margin-inline: auto;
+  }
+}
+
+/* Hide horizontal scrollbar on filter pill rails while keeping scrollability */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(7, 43, 92, 0.22);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(7, 43, 92, 0.36);
+}

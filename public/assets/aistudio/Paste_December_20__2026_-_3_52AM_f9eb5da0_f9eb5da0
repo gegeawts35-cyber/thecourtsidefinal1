@@ -1,0 +1,3209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JRCC Courtside | Premium Pickleball Reservations</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;0,9..144,800;1,9..144,700;1,9..144,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            forest: {
+              950: '#04261B',
+              900: '#063829',
+              800: '#084734',
+              700: '#0F5E46',
+              600: '#177558',
+              100: '#E5EFEA',
+            },
+            cream: {
+              50: '#FAF5EC',
+              100: '#F7EBD9',
+              200: '#F5DEC4',
+              300: '#EAD0B3',
+            },
+            sage: {
+              100: '#E3F2EC',
+              500: '#2E8B6E',
+              600: '#1F6E54',
+            },
+            clay: {
+              100: '#FCECE6',
+              500: '#C2522B',
+              600: '#A3431D',
+            },
+            amberwarm: {
+              100: '#FEF3D6',
+              600: '#B57409',
+            }
+          },
+          boxShadow: {
+            card: '0 8px 24px -10px rgba(6, 56, 41, 0.10)',
+            soft: '0 14px 32px -12px rgba(6, 56, 41, 0.16)',
+            float: '0 18px 38px -12px rgba(4, 38, 27, 0.28)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      color-scheme: light;
+    }
+
+    body {
+      background-color: #FAF5EC;
+      color: #063829;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Subtle geometric court lines background */
+    .court-lines-bg {
+      background-image:
+        linear-gradient(to right, rgba(8, 71, 52, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(8, 71, 52, 0.045) 1px, transparent 1px);
+      background-size: 44px 44px;
+    }
+
+    /* Picture 4 frosted glass aesthetic blended with Picture 1 warm cream */
+    .glass-card {
+      background: rgba(250, 245, 236, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(8, 71, 52, 0.12);
+    }
+
+    .glass-white {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(8, 71, 52, 0.10);
+    }
+
+    /* Touch-friendly minimum target on phone/tablet */
+    [data-device="phone"] .tap-target,
+    [data-device="tablet"] .tap-target {
+      min-height: 44px;
+    }
+
+    /* Subtle fade-in animation for phase switches */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.22s ease-out forwards;
+    }
+
+    /* Admin icon hover polish */
+    .admin-icon-btn:hover svg {
+      transform: scale(1.06);
+    }
+
+    /* Strict door-like phase isolation: inactive phases are completely removed from layout & scroll flow */
+    [hidden] {
+      display: none !important;
+    }
+
+    .phase-screen {
+      display: none !important;
+    }
+
+    .phase-screen.phase-active {
+      display: flex !important;
+    }
+
+    @media (min-width: 1024px) {
+      .phase-screen.phase-active.phase-split {
+        display: grid !important;
+      }
+    }
+
+    /* Strict 16:9 laptop viewport fit (no vertical scroll on desktop/laptop screens >= 768x540) */
+    @media (min-width: 768px) and (min-height: 540px) {
+      body[data-phase="lobby"],
+      body[data-phase="admin-login"] {
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
+      }
+
+      .laptop-fit-screen {
+        min-height: 0 !important;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
+        overflow: hidden;
+      }
+    }
+
+    /* Clean custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(8, 71, 52, 0.22); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(8, 71, 52, 0.36); }
+  </style>
+</head>
+<body data-phase="lobby" class="min-h-screen flex flex-col font-sans antialiased overflow-x-hidden selection:bg-forest-800 selection:text-cream-100">
+
+  <!-- ======================================================================
+       PHASE 1A: MAIN WEBSITE LOBBY (PURE PICTURE 1 HERITAGE AESTHETIC)
+       Fitted strictly to a 16:9 laptop frame without vertical scrolling.
+       Right-most aligned nav, large static low-opacity paddle backdrop beside
+       the hero copy, per-court "Hours Available Today", Payment Method card,
+       and bottom-right Admin Login icon.
+  ======================================================================= -->
+  <section id="phase-lobby" class="phase-screen phase-active min-h-screen laptop-fit-screen flex-col bg-cream-200">
+    <!-- Picture 1 Iconic Forest Green Header Bar -->
+    <header class="bg-forest-800 text-cream-50 border-b border-forest-900 shrink-0 sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-5 sm:px-8 h-14 flex items-center justify-between gap-4">
+        <!-- Heritage Italic Script-Style Brand -->
+        <button type="button" onclick="showPhase('lobby')" class="flex items-center gap-2.5 shrink-0 cursor-pointer text-left">
+          <span class="font-display italic font-extrabold text-2xl sm:text-[1.7rem] tracking-tight text-cream-50">JRCC</span>
+          <span class="hidden sm:inline text-[11px] uppercase tracking-[0.22em] text-cream-200/90 font-semibold border-l border-cream-200/30 pl-3">Courtside</span>
+        </button>
+
+        <!-- Right-Most Aligned Navigation Links (Preserving Spacing & Outer Website Margin) -->
+        <div class="flex items-center ml-auto shrink-0">
+          <nav class="hidden md:flex items-center gap-7 lg:gap-9 text-sm font-display font-medium text-cream-50/90">
+            <button type="button" onclick="enterCustomerPortal('book')" class="hover:text-cream-200 transition cursor-pointer whitespace-nowrap">Courts &amp; Rates</button>
+            <button type="button" onclick="enterCustomerPortal('bookings')" class="hover:text-cream-200 transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+              <span>My Schedule</span>
+              <span id="gw-my-bookings-pill" class="hidden px-2 py-0.5 rounded-full bg-cream-200 text-forest-950 font-sans text-[10px] font-extrabold">0</span>
+            </button>
+            <button type="button" onclick="openVenueModal()" class="hover:text-cream-200 transition cursor-pointer whitespace-nowrap">Club Info</button>
+          </nav>
+
+          <!-- Mobile Compact Actions -->
+          <div class="flex md:hidden items-center gap-1.5">
+            <button type="button" onclick="enterCustomerPortal('bookings')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-cream-100 hover:bg-forest-700/70 transition cursor-pointer flex items-center gap-1">
+              <span>Schedule</span>
+              <span id="gw-my-bookings-pill-mob" class="hidden px-1.5 py-0.5 rounded-full bg-cream-200 text-forest-950 text-[10px] font-extrabold">0</span>
+            </button>
+            <button type="button" onclick="openVenueModal()" class="p-2 rounded-xl text-cream-100/85 hover:bg-forest-700/70 transition cursor-pointer" aria-label="Club Info">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Picture 1 Warm Cream Hero Canvas (Side-by-Side 16:9 No-Scroll Laptop Layout) -->
+    <div class="flex-1 min-h-0 relative overflow-hidden flex items-center">
+      <!-- Subtle geometric court grid -->
+      <div class="absolute inset-0 court-lines-bg opacity-75 pointer-events-none"></div>
+
+      <div class="relative z-10 max-w-7xl w-full mx-auto px-5 sm:px-8 py-4 md:py-2 grid md:grid-cols-12 gap-6 lg:gap-10 items-center">
+        <!-- LEFT: Bold Heritage Headline, BOOK NOW CTA & 3 Snapshot Cards -->
+        <div class="md:col-span-6 space-y-3 lg:space-y-4">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-forest-800/10 text-forest-900 text-[11px] sm:text-xs font-bold tracking-wide">
+            <span class="w-2 h-2 rounded-full bg-forest-800"></span>
+            Open Daily 6:00 AM – 10:00 PM • 2 Indoor Pro Courts
+          </div>
+
+          <h1 class="font-display font-extrabold text-4xl sm:text-[2.65rem] md:text-[2.7rem] lg:text-[3.2rem] xl:text-[3.65rem] leading-[1.02] tracking-tight text-forest-900">
+            Premium<br />pickleball<br />courtside.
+          </h1>
+
+          <p class="text-forest-900/80 text-sm sm:text-[15px] max-w-md leading-snug font-medium">
+            Check live court availability for Court #1 and Court #2 at <strong id="gw-hero-rate-inline" class="text-forest-950">₱150/hr</strong>, pick your date and hours, and play without hassle.
+          </p>
+
+          <!-- Primary Lobby Action: BOOK NOW -->
+          <div class="flex items-center pt-0.5">
+            <button type="button" onclick="enterCustomerPortal('book')" class="tap-target px-7 sm:px-8 py-3 sm:py-3.5 rounded-2xl bg-forest-800 hover:bg-forest-900 text-cream-50 font-extrabold text-sm sm:text-base tracking-wide shadow-float transition flex items-center justify-center gap-3 cursor-pointer group">
+              <span>BOOK NOW</span>
+              <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+            </button>
+          </div>
+
+          <!-- Compact 3-Card Snapshot Strip (Indoor Courts | Rate/Hr | Payment Method) -->
+          <div class="grid grid-cols-3 gap-2.5 sm:gap-3 pt-1 max-w-lg">
+            <div class="bg-cream-50/90 border border-forest-800/10 rounded-2xl p-2.5 sm:p-3 shadow-sm flex flex-col justify-center">
+              <p id="gw-stat-courts" class="font-display font-extrabold text-xl sm:text-2xl text-forest-900 leading-none">2</p>
+              <p class="text-[11px] font-semibold text-forest-800/70 mt-1">Indoor Courts</p>
+            </div>
+            <div class="bg-cream-50/90 border border-forest-800/10 rounded-2xl p-2.5 sm:p-3 shadow-sm flex flex-col justify-center">
+              <p id="gw-stat-rate" class="font-display font-extrabold text-xl sm:text-2xl text-forest-900 leading-none">₱150</p>
+              <p class="text-[11px] font-semibold text-forest-800/70 mt-1">Rate / Hour</p>
+            </div>
+            <div class="bg-cream-50/90 border border-forest-800/10 rounded-2xl p-2.5 sm:p-3 shadow-sm flex flex-col justify-center">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-600 shrink-0"></span>
+                <p class="font-display font-bold text-[11px] sm:text-[13px] text-forest-950 leading-tight">Payment Method</p>
+              </div>
+              <p class="text-[11px] sm:text-xs font-extrabold text-sage-600 mt-1 leading-tight">GCash &amp; Maya</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT (BESIDE LEFT COLUMN): Larger Static Low-Opacity Paddle Backdrop + Per-Court "Hours Available Today" -->
+        <div class="md:col-span-6 relative flex items-center justify-center py-2 md:py-0 min-h-[250px] md:min-h-[330px] lg:min-h-[380px]">
+          <!-- Oversized, Completely Static, Aspect-Ratio-Safe Low-Opacity Paddle Background Design -->
+          <svg class="absolute inset-0 m-auto h-[350px] sm:h-[400px] md:h-[420px] lg:h-[470px] xl:h-[510px] w-auto opacity-[0.14] transform rotate-[18deg] pointer-events-none select-none" viewBox="0 0 280 380" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <rect x="42" y="16" width="196" height="236" rx="54" fill="#FAF5EC" stroke="#063829" stroke-width="5"/>
+            <rect x="52" y="26" width="176" height="216" rx="46" fill="#084734"/>
+            <text x="140" y="148" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-weight="800" font-size="112" fill="#063829" opacity="0.7">J</text>
+            <text x="140" y="212" text-anchor="middle" font-family="Fraunces, Georgia, serif" font-style="italic" font-weight="700" font-size="22" fill="#FAF5EC">JRCC</text>
+            <line x1="108" y1="220" x2="172" y2="220" stroke="#F5DEC4" stroke-width="2" stroke-linecap="round"/>
+            <path d="M116 250 L164 250 L156 268 L124 268 Z" fill="#063829"/>
+            <rect x="122" y="266" width="36" height="96" rx="10" fill="#A3431D" stroke="#063829" stroke-width="4"/>
+            <line x1="124" y1="286" x2="156" y2="294" stroke="#7A2E11" stroke-width="3"/>
+            <line x1="124" y1="306" x2="156" y2="314" stroke="#7A2E11" stroke-width="3"/>
+            <line x1="124" y1="326" x2="156" y2="334" stroke="#7A2E11" stroke-width="3"/>
+            <line x1="124" y1="346" x2="156" y2="354" stroke="#7A2E11" stroke-width="3"/>
+            <rect x="118" y="356" width="44" height="12" rx="4" fill="#063829"/>
+          </svg>
+
+          <!-- Foreground: Per-Court "Hours Available Today" Display -->
+          <div class="relative z-10 w-full max-w-lg space-y-2.5 sm:space-y-3">
+            <div class="flex items-end justify-between gap-2 px-1">
+              <div>
+                <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-forest-800/75">
+                  <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                  <span>Live Court Status</span>
+                </div>
+                <h2 class="font-display font-extrabold text-xl sm:text-2xl text-forest-900 leading-tight mt-0.5">Hours Available Today</h2>
+              </div>
+              <span id="gw-today-date-label" class="px-2.5 py-1 rounded-full bg-cream-50/90 border border-forest-800/12 text-[11px] font-bold text-forest-900 shadow-sm shrink-0">Today</span>
+            </div>
+
+            <!-- Dynamic Court-Like Cards Grid -->
+            <div id="gw-courts-hours-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[280px] lg:max-h-[320px] overflow-y-auto pr-0.5"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimal Footer Bar with Bottom-Right Admin Login Icon -->
+    <footer class="border-t border-forest-800/10 bg-cream-200/80 py-2 px-5 sm:px-8 shrink-0">
+      <div class="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs text-forest-900/70 font-medium">
+        <span>JRCC Courtside Pickleball Arena</span>
+        <button type="button" onclick="openAdminLoginPortal()" class="admin-icon-btn inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-bold shadow-sm transition cursor-pointer" title="Owner Admin Login" aria-label="Owner Admin Login">
+          <svg class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+          <span>Admin</span>
+        </button>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ======================================================================
+       PHASE 1B: DEDICATED ADMIN LOGIN PORTAL (PICTURE 2 SPLIT-SCREEN STRUCTURE
+       BLENDED INTO PICTURE 1 FOREST GREEN & WARM CREAM PALETTE)
+  ======================================================================= -->
+  <section id="phase-admin-login" class="phase-screen phase-split min-h-screen laptop-fit-screen flex-col lg:grid-cols-12 bg-cream-50 animate-fade-in" hidden aria-hidden="true">
+    <!-- LEFT HALF (Picture 2 Athletic Showcase in Deep Forest Green) -->
+    <div class="lg:col-span-6 bg-forest-900 text-cream-50 relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-0 lg:overflow-y-auto">
+      <div class="absolute inset-0 court-lines-bg opacity-20 pointer-events-none"></div>
+      <!-- Subtle decorative court ring -->
+      <div class="absolute -bottom-24 -right-24 w-72 h-72 rounded-full border-[28px] border-cream-200/5 pointer-events-none"></div>
+
+      <div class="relative z-10 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-cream-200 text-forest-950 font-display italic font-extrabold text-xl flex items-center justify-center shadow">J</div>
+          <div>
+            <p class="font-display italic font-extrabold text-xl leading-none text-cream-50">JRCC Courtside</p>
+            <p class="text-[11px] uppercase tracking-[0.2em] text-cream-200/75 font-semibold mt-0.5">Admin Portal</p>
+          </div>
+        </div>
+        <button type="button" onclick="showPhase('lobby')" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold text-cream-100 transition cursor-pointer">
+          &larr; Back to Lobby
+        </button>
+      </div>
+
+      <div class="relative z-10 my-6 lg:my-8 space-y-5 max-w-lg">
+        <h2 class="font-display font-extrabold text-3xl sm:text-4xl lg:text-[2.65rem] leading-[1.08] text-cream-50">
+          Manage Your <span class="text-cream-200">Pickleball Facility</span> with Confidence.
+        </h2>
+        <p class="text-sm text-cream-100/75 leading-relaxed">
+          Review live booking requests, inspect GCash &amp; Maya receipts, track daily court performance, and adjust rates from one focused dashboard.
+        </p>
+
+        <!-- Picture 2 Live KPI Chips -->
+        <div class="grid grid-cols-3 gap-3 pt-1">
+          <div class="bg-white/10 border border-white/10 rounded-2xl p-3.5 backdrop-blur-sm">
+            <p id="login-stat-courts" class="font-display font-extrabold text-2xl text-cream-50">2</p>
+            <p class="text-[11px] text-cream-200/80 font-medium mt-0.5">Active Courts</p>
+          </div>
+          <div class="bg-forest-700/60 border border-cream-200/20 rounded-2xl p-3.5 backdrop-blur-sm">
+            <p id="login-stat-today" class="font-display font-extrabold text-2xl text-cream-200">0</p>
+            <p class="text-[11px] text-cream-200/80 font-medium mt-0.5">Bookings Today</p>
+          </div>
+          <div class="bg-white/10 border border-white/10 rounded-2xl p-3.5 backdrop-blur-sm">
+            <p id="login-stat-pending" class="font-display font-extrabold text-2xl text-amber-300">0</p>
+            <p class="text-[11px] text-cream-200/80 font-medium mt-0.5">Need Approval</p>
+          </div>
+        </div>
+
+        <!-- Concise Business Capabilities -->
+        <div class="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-2 text-xs text-cream-100/85 font-medium">
+          <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-cream-200/15 text-cream-200 flex items-center justify-center text-[10px]">✓</span>Instant Receipt Review</div>
+          <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-cream-200/15 text-cream-200 flex items-center justify-center text-[10px]">✓</span>Daily / Weekly / Monthly Graph</div>
+          <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-cream-200/15 text-cream-200 flex items-center justify-center text-[10px]">✓</span>Court Rates &amp; Slot Blocker</div>
+          <div class="flex items-center gap-2"><span class="w-5 h-5 rounded-full bg-cream-200/15 text-cream-200 flex items-center justify-center text-[10px]">✓</span>Walk-In Front Desk Entry</div>
+        </div>
+      </div>
+
+      <div class="relative z-10 text-[11px] text-cream-200/60">
+        Mandatory credential check on every Admin sign-in • Session locks automatically on exit.
+      </div>
+    </div>
+
+    <!-- RIGHT HALF (Picture 2 Crisp "Welcome Back" Sign-In Card) -->
+    <div class="lg:col-span-6 bg-cream-100 flex items-center justify-center p-6 sm:p-8 lg:p-10 flex-1 min-h-0 lg:overflow-y-auto">
+      <div class="w-full max-w-md bg-white border border-forest-800/10 rounded-3xl p-6 sm:p-8 shadow-soft space-y-6">
+        <div class="text-center space-y-1">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-forest-100 text-forest-800 text-[11px] font-bold">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            Owner Authentication
+          </span>
+          <h3 class="font-display font-extrabold text-2xl sm:text-3xl text-forest-950 pt-1">Welcome Back</h3>
+          <p class="text-xs text-forest-800/70">Sign in to continue managing JRCC Courtside.</p>
+        </div>
+
+        <form onsubmit="handleAdminLoginSubmit(event)" class="space-y-4">
+          <div>
+            <label for="admin-login-id" class="block text-[11px] font-extrabold uppercase tracking-wider text-forest-900/75 mb-1.5">Email Address or Username</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-forest-800/45">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207"/></svg>
+              </span>
+              <input id="admin-login-id" type="text" autocomplete="username" placeholder="admin@jrcc.com or admin" class="tap-target w-full bg-cream-50/70 border border-forest-800/15 rounded-xl pl-10 pr-4 py-3 text-sm font-medium text-forest-950 placeholder:text-forest-800/40 focus:outline-none focus:border-forest-800 focus:bg-white transition" />
+            </div>
+          </div>
+
+          <div>
+            <label for="admin-login-pw" class="block text-[11px] font-extrabold uppercase tracking-wider text-forest-900/75 mb-1.5">Password</label>
+            <div class="relative">
+              <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-forest-800/45">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+              </span>
+              <input id="admin-login-pw" type="password" autocomplete="current-password" placeholder="Enter password" class="tap-target w-full bg-cream-50/70 border border-forest-800/15 rounded-xl pl-10 pr-11 py-3 text-sm font-medium text-forest-950 placeholder:text-forest-800/40 focus:outline-none focus:border-forest-800 focus:bg-white transition" />
+              <button type="button" onclick="toggleAdminPwVisibility()" class="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-forest-800/50 hover:text-forest-900 cursor-pointer" aria-label="Toggle password visibility">
+                <svg id="admin-pw-eye" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <p id="admin-login-error" class="hidden text-xs font-bold text-clay-600 bg-clay-100 px-3 py-2 rounded-xl text-center"></p>
+
+          <button type="submit" class="tap-target w-full py-3.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 font-extrabold text-sm shadow-card transition cursor-pointer">
+            Sign In to Admin Dashboard
+          </button>
+        </form>
+
+        <div class="pt-2 border-t border-forest-800/10 text-center space-y-1">
+          <p class="text-[11px] text-forest-800/60">Default Login: <strong class="text-forest-900">admin@jrcc.com</strong> (or <strong class="text-forest-900">admin</strong>) • Password: <strong class="text-forest-900">jrcc2026</strong></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================================
+       PHASE 2A: CUSTOMER PORTAL (FOCUSED BOOKING + SCHEDULE & HISTORY ONLY)
+       Combines Picture 1 Heritage Palette, Picture 3 Efficient Scheduler,
+       Picture 4 Frosted Glass Polish, and Picture 5 Calendar Date Picker.
+  ======================================================================= -->
+  <section id="phase-customer" class="phase-screen min-h-screen flex-col bg-cream-50 animate-fade-in" hidden aria-hidden="true">
+    <!-- Customer Header -->
+    <header class="sticky top-0 z-40 bg-forest-800 text-cream-50 border-b border-forest-900 shadow-sm">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <button type="button" onclick="showPhase('lobby')" class="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-cream-100 transition cursor-pointer flex items-center gap-1">
+            <span>&larr;</span>
+            <span class="hidden sm:inline">Lobby</span>
+          </button>
+          <span class="font-display italic font-extrabold text-xl tracking-tight text-cream-50">JRCC <span class="font-sans not-italic text-xs font-semibold text-cream-200/80 ml-1">Booking</span></span>
+        </div>
+
+        <!-- Focused Customer Tabs (Desktop) -->
+        <nav class="hidden sm:flex items-center gap-1 bg-forest-900/70 p-1 rounded-xl border border-white/10">
+          <button type="button" onclick="setCustomerTab('book')" data-ctab="book" class="ctab-btn px-4 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">Book a Court</button>
+          <button type="button" onclick="setCustomerTab('bookings')" data-ctab="bookings" class="ctab-btn px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+            <span>My Schedule &amp; History</span>
+            <span id="cust-nav-badge" class="hidden px-1.5 py-0.5 rounded-full bg-cream-200 text-forest-950 text-[10px] font-extrabold">0</span>
+          </button>
+        </nav>
+
+        <button type="button" onclick="openVenueModal()" class="p-2 rounded-xl bg-white/10 hover:bg-white/15 text-cream-100 transition cursor-pointer" title="Club Info & Rules" aria-label="Club Info & Rules">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 pb-28 sm:pb-24">
+
+      <!-- CUSTOMER TAB 1: BOOK A COURT (PICTURE 3 + 4 + 5) -->
+      <div id="customer-tab-book" class="space-y-4">
+        <!-- Picture 3 Clean Top Control Bar with Calendar Date Icon (Picture 5 Trigger) -->
+        <div class="glass-white rounded-3xl p-4 sm:p-5 shadow-card space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <!-- Left: Today + Arrows + Current Date + Picture 5 Calendar Icon -->
+            <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+              <button type="button" onclick="jumpToToday()" class="tap-target px-3.5 py-2 rounded-xl border-2 border-forest-800 text-forest-900 hover:bg-forest-800 hover:text-cream-50 text-xs font-extrabold transition cursor-pointer">
+                Today
+              </button>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="changeCustomerDate(-1)" class="tap-target w-9 h-9 rounded-xl bg-cream-100 hover:bg-cream-200 text-forest-900 flex items-center justify-center font-bold transition cursor-pointer" aria-label="Previous Day">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <button type="button" onclick="changeCustomerDate(1)" class="tap-target w-9 h-9 rounded-xl bg-cream-100 hover:bg-cream-200 text-forest-900 flex items-center justify-center font-bold transition cursor-pointer" aria-label="Next Day">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                </button>
+              </div>
+              <button type="button" onclick="openCalendarModal()" class="tap-target inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-cream-50 hover:bg-cream-200/70 border border-forest-800/15 transition cursor-pointer group" title="Pick any date from calendar">
+                <span id="scheduler-date-title" class="font-display font-bold text-lg sm:text-xl text-forest-950">Today</span>
+                <span class="w-8 h-8 rounded-lg bg-forest-800 text-cream-50 flex items-center justify-center group-hover:scale-105 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                </span>
+              </button>
+            </div>
+
+            <!-- Right: Concise Status Legend -->
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-bold text-forest-900/80">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-md bg-sage-100 border border-sage-500"></span>Available</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-md bg-forest-800"></span>Selected</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-md bg-amberwarm-100 border border-amberwarm-600/40"></span>Verifying</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-md bg-cream-200 border border-forest-800/15"></span>Reserved</span>
+            </div>
+          </div>
+
+          <!-- Period Filter Pills & Phone Court Switcher -->
+          <div class="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-forest-800/10">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <button type="button" onclick="setTimeFilter('all')" data-tfilter="all" class="tfilter-pill px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer">All Day</button>
+              <button type="button" onclick="setTimeFilter('morning')" data-tfilter="morning" class="tfilter-pill px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer">Morning (6AM–12PM)</button>
+              <button type="button" onclick="setTimeFilter('afternoon')" data-tfilter="afternoon" class="tfilter-pill px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer">Afternoon (12PM–5PM)</button>
+              <button type="button" onclick="setTimeFilter('evening')" data-tfilter="evening" class="tfilter-pill px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer">Evening (5PM–10PM)</button>
+            </div>
+
+            <!-- Mobile-Only Court Focus Switcher (prevents horizontal scroll on phones) -->
+            <div id="mobile-court-switcher" class="flex sm:hidden items-center gap-1 bg-cream-100 p-1 rounded-xl w-full"></div>
+          </div>
+        </div>
+
+        <!-- Picture 3 Customized Timeline Court Scheduler -->
+        <div class="glass-white rounded-3xl shadow-card overflow-hidden">
+          <!-- Column Headers -->
+          <div id="scheduler-header-row" class="grid bg-forest-800 text-cream-50 border-b border-forest-900"></div>
+          <!-- Timeline Rows -->
+          <div id="scheduler-body" class="divide-y divide-forest-800/8 relative"></div>
+        </div>
+      </div>
+
+      <!-- CUSTOMER TAB 2: MY SCHEDULE & PAST BOOKINGS HISTORY (PRIVATE TO DEVICE) -->
+      <div id="customer-tab-bookings" class="hidden space-y-5" hidden>
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-sage-600">Private to This Device</span>
+            <h1 class="font-display font-extrabold text-2xl sm:text-3xl text-forest-950 mt-0.5">My Schedule &amp; History</h1>
+          </div>
+
+          <div class="flex items-center gap-1 bg-cream-200/70 p-1 rounded-xl self-start">
+            <button type="button" onclick="setHistoryFilter('upcoming')" data-hfilter="upcoming" class="hfilter-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">Upcoming</button>
+            <button type="button" onclick="setHistoryFilter('past')" data-hfilter="past" class="hfilter-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">Past History</button>
+            <button type="button" onclick="setHistoryFilter('all')" data-hfilter="all" class="hfilter-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">All</button>
+          </div>
+        </div>
+
+        <div id="customer-bookings-list" class="space-y-3.5"></div>
+      </div>
+    </main>
+
+    <!-- Picture 3 Floating "+ Book" Selection Bar -->
+    <div id="floating-book-bar" class="fixed bottom-16 sm:bottom-5 left-0 right-0 z-30 px-4 pointer-events-none hidden" hidden>
+      <div class="max-w-xl mx-auto bg-forest-900 text-cream-50 border border-cream-200/20 rounded-2xl p-3 sm:px-5 shadow-float flex items-center justify-between gap-3 pointer-events-auto">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="fb-slot-count" class="px-2 py-0.5 rounded-md bg-cream-200 text-forest-950 text-[11px] font-extrabold">0 Slots</span>
+            <span id="fb-date-text" class="text-xs text-cream-100/80 font-medium truncate">Today</span>
+          </div>
+          <p id="fb-price-text" class="font-display font-bold text-lg text-cream-50 mt-0.5">₱0 <span class="font-sans text-[11px] font-normal text-cream-200/75">+ ₱50 system fee</span></p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="clearSelectedSlots()" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-cream-100 transition cursor-pointer">Clear</button>
+          <button type="button" onclick="openCheckoutModal()" class="tap-target px-4 sm:px-5 py-2.5 rounded-xl bg-cream-200 hover:bg-cream-100 text-forest-950 text-xs sm:text-sm font-extrabold shadow transition cursor-pointer">
+            + Book Now
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Bottom Bar (Customer Mode - Focused 2 Tabs) -->
+    <nav class="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-forest-800 border-t border-forest-900 grid grid-cols-2 h-16 py-1.5">
+      <button type="button" onclick="setCustomerTab('book')" data-cmtab="book" class="cmtab-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <span>Book Court</span>
+      </button>
+      <button type="button" onclick="setCustomerTab('bookings')" data-cmtab="bookings" class="cmtab-btn relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <span>My Schedule</span>
+        <span id="cust-mnav-badge" class="hidden absolute top-1 right-1/4 px-1.5 rounded-full bg-cream-200 text-forest-950 text-[10px] font-extrabold">0</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ======================================================================
+       PHASE 2B: OWNER ADMIN DASHBOARD (PICTURE 6 LAYOUT IN PICTURE 1 PALETTE)
+       Left: New Customer Booking Queue with small receipt thumbnail + quick
+       Approve/Reject (click card for full details & screenshot preview).
+       Right: Pickleball KPIs, Small Interactive Calendar beside Day/Week/Month
+       Performance Graph, and Court Revenue summary. (NO Supabase tab.)
+  ======================================================================= -->
+  <section id="phase-admin" class="phase-screen min-h-screen flex-col bg-cream-50 animate-fade-in" hidden aria-hidden="true">
+    <!-- Picture 6 Clean Admin Header -->
+    <header class="sticky top-0 z-40 bg-forest-800 text-cream-50 border-b border-forest-900 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 py-2 flex items-center justify-between gap-3">
+        <!-- Brand -->
+        <div class="flex items-center gap-2.5 shrink-0">
+          <div class="w-8 h-8 rounded-lg bg-cream-200 text-forest-950 font-display italic font-extrabold text-base flex items-center justify-center">J</div>
+          <div class="leading-tight">
+            <span class="font-display italic font-extrabold text-lg text-cream-50 block">JRCC Admin</span>
+          </div>
+        </div>
+
+        <!-- Center Pill Tabs (Overview | All Bookings | Setup) -->
+        <nav class="hidden md:flex items-center gap-1 bg-forest-900/75 p-1 rounded-full border border-white/10">
+          <button type="button" onclick="setAdminTab('overview')" data-atab="overview" class="atab-btn px-4 py-1.5 rounded-full text-xs font-bold transition cursor-pointer">Overview</button>
+          <button type="button" onclick="setAdminTab('bookings')" data-atab="bookings" class="atab-btn px-4 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+            <span>All Bookings</span>
+            <span id="admin-pending-pill" class="px-1.5 py-0.5 rounded-full bg-cream-200 text-forest-950 text-[10px] font-extrabold">0</span>
+          </button>
+          <button type="button" onclick="setAdminTab('setup')" data-atab="setup" class="atab-btn px-4 py-1.5 rounded-full text-xs font-bold transition cursor-pointer">Setup</button>
+        </nav>
+
+        <!-- Right Essentials Only: + Walk-In & Lock Exit -->
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="openWalkInModal()" class="px-3 py-1.5 rounded-full bg-cream-200 hover:bg-cream-100 text-forest-950 text-xs font-extrabold transition cursor-pointer">
+            + Walk-In
+          </button>
+          <button type="button" onclick="lockAndExitAdmin()" class="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-cream-50 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            <span class="hidden sm:inline">Lock &amp; Exit</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 pb-24 md:pb-10">
+
+      <!-- ADMIN TAB 1: PICTURE 6 OVERVIEW DASHBOARD -->
+      <div id="admin-tab-overview" class="grid lg:grid-cols-12 gap-5 items-start">
+
+        <!-- LEFT SIDEBAR (Picture 6 "Queue" Column -> Live Customer Booking Popups) -->
+        <aside class="lg:col-span-4 bg-white border border-forest-800/10 rounded-3xl p-4 sm:p-5 shadow-card space-y-3.5 lg:sticky lg:top-20">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-display font-bold text-lg text-forest-950">Booking Queue</h2>
+              <p class="text-[11px] text-forest-800/65">Tap any booking for details &amp; receipt</p>
+            </div>
+            <span id="queue-pending-count" class="px-2.5 py-1 rounded-full bg-amberwarm-100 text-amberwarm-600 text-[11px] font-extrabold">0 New</span>
+          </div>
+
+          <!-- Search Input -->
+          <div class="relative">
+            <svg class="w-4 h-4 text-forest-800/40 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <input id="queue-search-input" type="text" oninput="renderAdminOverview()" placeholder="Search player, court, or ref..." class="w-full bg-cream-50 border border-forest-800/12 rounded-xl pl-9 pr-3 py-2 text-xs font-medium text-forest-950 placeholder:text-forest-800/45 focus:outline-none focus:border-forest-800" />
+          </div>
+
+          <!-- Queue Filter Pills (Picture 6 style) -->
+          <div class="grid grid-cols-3 gap-1 bg-cream-100 p-1 rounded-full">
+            <button type="button" onclick="setQueueFilter('Verifying')" data-qfilter="Verifying" class="qfilter-btn py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer">Pending</button>
+            <button type="button" onclick="setQueueFilter('Confirmed')" data-qfilter="Confirmed" class="qfilter-btn py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer">Booked</button>
+            <button type="button" onclick="setQueueFilter('all')" data-qfilter="all" class="qfilter-btn py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer">All</button>
+          </div>
+
+          <!-- Queue Cards List -->
+          <div id="admin-queue-list" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-0.5"></div>
+        </aside>
+
+        <!-- RIGHT WORKSPACE (Picture 6 Top KPIs + Calendar beside Graph + Business Summary) -->
+        <div class="lg:col-span-8 space-y-5">
+
+          <!-- Top Row: 3 Pickleball KPIs with Progress Bars -->
+          <div id="admin-kpi-strip" class="grid sm:grid-cols-3 gap-4"></div>
+
+          <!-- Middle Row: Small Interactive Calendar BESIDE Day/Week/Month Performance Graph -->
+          <div class="grid md:grid-cols-12 gap-4 items-stretch">
+            <!-- Small Interactive Calendar -->
+            <div class="md:col-span-5 bg-white border border-forest-800/10 rounded-3xl p-4 sm:p-5 shadow-card flex flex-col justify-between space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-display font-bold text-base text-forest-950">Booking Calendar</h3>
+                  <p id="admin-cal-subtitle" class="text-[11px] text-forest-800/60">Toggle a day to update graph</p>
+                </div>
+                <div class="flex items-center gap-1 bg-cream-100 rounded-full px-2 py-1">
+                  <button type="button" onclick="shiftAdminCalMonth(-1)" class="w-6 h-6 rounded-full hover:bg-cream-200 text-forest-900 flex items-center justify-center text-xs font-bold cursor-pointer">&lt;</button>
+                  <span id="admin-cal-month-label" class="text-[11px] font-extrabold text-forest-950 px-1 whitespace-nowrap">Month</span>
+                  <button type="button" onclick="shiftAdminCalMonth(1)" class="w-6 h-6 rounded-full hover:bg-cream-200 text-forest-900 flex items-center justify-center text-xs font-bold cursor-pointer">&gt;</button>
+                </div>
+              </div>
+
+              <!-- Weekday Headers -->
+              <div class="grid grid-cols-7 text-center text-[10px] font-extrabold uppercase text-forest-800/50">
+                <span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span>
+              </div>
+
+              <!-- Day Cells -->
+              <div id="admin-cal-grid" class="grid grid-cols-7 gap-1 text-center"></div>
+
+              <!-- Picture 6 Selected Day Summary Strip -->
+              <div id="admin-cal-day-summary" class="bg-cream-50 border border-forest-800/10 rounded-2xl p-3 space-y-1.5"></div>
+            </div>
+
+            <!-- Business Performance Graph (Day / Week / Month) -->
+            <div class="md:col-span-7 bg-white border border-forest-800/10 rounded-3xl p-4 sm:p-5 shadow-card flex flex-col justify-between space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-display font-bold text-base text-forest-950">Booking Performance</h3>
+                  <p id="admin-graph-subtitle" class="text-[11px] text-forest-800/65">Court bookings volume</p>
+                </div>
+
+                <!-- Day / Week / Month Toggle -->
+                <div class="flex items-center gap-1 bg-cream-100 p-1 rounded-full">
+                  <button type="button" onclick="setGraphRange('day')" data-grange="day" class="grange-btn px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer">Day</button>
+                  <button type="button" onclick="setGraphRange('week')" data-grange="week" class="grange-btn px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer">Week</button>
+                  <button type="button" onclick="setGraphRange('month')" data-grange="month" class="grange-btn px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer">Month</button>
+                </div>
+              </div>
+
+              <!-- Interactive SVG Chart with Floating Callout -->
+              <div id="admin-graph-container" class="relative w-full h-56 sm:h-60 select-none"></div>
+
+              <div class="flex items-center justify-between text-[11px] text-forest-800/65 pt-1 border-t border-forest-800/8">
+                <div class="flex items-center gap-3">
+                  <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-forest-800"></span>Confirmed Slots</span>
+                  <span class="inline-flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full bg-amberwarm-600"></span>Pending</span>
+                </div>
+                <span id="admin-graph-total-badge" class="font-extrabold text-forest-950">0 slots</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Row: Court Breakdown & Compact Business Controls -->
+          <div class="grid sm:grid-cols-12 gap-4">
+            <div class="sm:col-span-7 bg-white border border-forest-800/10 rounded-3xl p-5 shadow-card space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-base text-forest-950">Court Revenue Split</h3>
+                <span class="text-[11px] font-bold text-sage-600">Confirmed only</span>
+              </div>
+              <div id="admin-court-revenue-bars" class="space-y-3"></div>
+            </div>
+
+            <div class="sm:col-span-5 bg-forest-900 text-cream-50 rounded-3xl p-5 shadow-card flex flex-col justify-between space-y-4">
+              <div>
+                <p class="text-[11px] uppercase tracking-wider text-cream-200/70 font-bold">Total Confirmed Revenue</p>
+                <p id="admin-total-revenue-big" class="font-display font-extrabold text-3xl text-cream-50 mt-1">₱0</p>
+                <p id="admin-month-summary-line" class="text-xs text-cream-200/75 mt-1">Across Court #1 &amp; Court #2</p>
+              </div>
+              <div class="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                <button type="button" onclick="setAdminTab('setup')" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold text-cream-50 transition cursor-pointer">Rates &amp; Blocks</button>
+                <button type="button" onclick="openResetConfirmModal()" class="px-3 py-1.5 rounded-xl bg-clay-500/30 hover:bg-clay-500/45 text-[11px] font-bold text-cream-100 transition cursor-pointer">Reset Demo</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADMIN TAB 2: FULL CLUB BOOKING HISTORY & RECEIPTS -->
+      <div id="admin-tab-bookings" class="hidden space-y-4" hidden>
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-4 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="setAdminLogFilter('all')" data-alog="all" class="alog-btn px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer">All</button>
+            <button type="button" onclick="setAdminLogFilter('Verifying')" data-alog="Verifying" class="alog-btn px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer">Pending</button>
+            <button type="button" onclick="setAdminLogFilter('Confirmed')" data-alog="Confirmed" class="alog-btn px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer">Confirmed</button>
+            <button type="button" onclick="setAdminLogFilter('Walk-In')" data-alog="Walk-In" class="alog-btn px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer">Walk-Ins</button>
+            <button type="button" onclick="setAdminLogFilter('Cancelled')" data-alog="Cancelled" class="alog-btn px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer">Cancelled</button>
+          </div>
+          <input id="admin-log-search" type="text" oninput="renderAdminLog()" placeholder="Search ref, player, phone..." class="bg-cream-50 border border-forest-800/15 rounded-xl px-3.5 py-2 text-xs font-medium text-forest-950 focus:outline-none focus:border-forest-800 w-full md:w-64" />
+        </div>
+        <div id="admin-log-list" class="space-y-3"></div>
+      </div>
+
+      <!-- ADMIN TAB 3: SETUP (COURTS, RATES, BLOCKS & ADMIN SECURITY) -->
+      <div id="admin-tab-setup" class="hidden space-y-5" hidden>
+        <!-- Admin Credentials -->
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-5 shadow-card space-y-4">
+          <div>
+            <h2 class="font-display font-bold text-lg text-forest-950">Admin Login Credentials</h2>
+            <p class="text-xs text-forest-800/65">Required every time you open the Admin Dashboard.</p>
+          </div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-forest-900 mb-1">Admin Email</label>
+              <input id="set-admin-email" type="email" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-forest-900 mb-1">Current Password</label>
+              <input id="set-pw-cur" type="password" placeholder="Required to change pw" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-forest-900 mb-1">New Password</label>
+              <input id="set-pw-new" type="password" placeholder="Min 4 characters" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-forest-900 mb-1">Confirm New</label>
+              <input id="set-pw-conf" type="password" placeholder="Repeat new password" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950" />
+            </div>
+          </div>
+          <p id="set-pw-feedback" class="hidden text-xs font-bold"></p>
+          <div class="flex justify-end">
+            <button type="button" onclick="saveAdminSecurity()" class="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-extrabold transition cursor-pointer">Save Security Settings</button>
+          </div>
+        </div>
+
+        <!-- Payment Settings -->
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-5 shadow-card space-y-4">
+          <div>
+            <h2 class="font-display font-bold text-lg text-forest-950">Payment Accounts &amp; System Fee</h2>
+            <p class="text-xs text-forest-800/65">Updates the customer QR checkout screen immediately.</p>
+          </div>
+          <div class="grid sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-forest-900 mb-1">System Usage Fee (₱)</label>
+              <input id="set-sysfee" type="number" min="0" step="10" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-sm font-bold text-forest-950" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-forest-900 mb-1">Official GCash Number</label>
+              <input id="set-gcash" type="text" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-sm font-bold text-forest-950" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-forest-900 mb-1">Official Maya Number</label>
+              <input id="set-maya" type="text" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-sm font-bold text-forest-950" />
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="button" onclick="savePaymentSettings()" class="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-extrabold transition cursor-pointer">Save Payment Details</button>
+          </div>
+        </div>
+
+        <!-- Courts & Rates -->
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-5 shadow-card space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-display font-bold text-lg text-forest-950">Courts &amp; Hourly Rates</h2>
+              <p class="text-xs text-forest-800/65">Standard setup: 2 Indoor Pro Courts at ₱150/hr.</p>
+            </div>
+            <button type="button" onclick="addCourt()" class="px-3.5 py-1.5 rounded-xl bg-cream-200 hover:bg-cream-300 text-forest-950 text-xs font-extrabold transition cursor-pointer">+ Add Court</button>
+          </div>
+          <div id="admin-courts-list" class="grid md:grid-cols-2 gap-3.5"></div>
+        </div>
+
+        <!-- Maintenance / Event Slot Blocker -->
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-5 shadow-card space-y-4">
+          <div>
+            <h2 class="font-display font-bold text-lg text-forest-950">Block Time Slots (Maintenance / Event)</h2>
+            <p class="text-xs text-forest-800/65">Blocked hours become unavailable on the customer scheduler.</p>
+          </div>
+          <div class="grid sm:grid-cols-5 gap-2.5 items-end">
+            <div>
+              <label class="block text-[11px] font-bold text-forest-900 mb-1">Date</label>
+              <input id="blk-date" type="date" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-forest-900 mb-1">Court</label>
+              <select id="blk-court" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-forest-900 mb-1">Hour</label>
+              <select id="blk-hour" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-forest-900 mb-1">Reason</label>
+              <input id="blk-reason" type="text" placeholder="Maintenance" class="w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-xs font-semibold text-forest-950" />
+            </div>
+            <button type="button" onclick="addBlockedSlot()" class="py-2 px-4 rounded-xl bg-clay-500 hover:bg-clay-600 text-white text-xs font-extrabold transition cursor-pointer">+ Block</button>
+          </div>
+          <div id="admin-blocked-chips" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Mobile Admin Bottom Navigation (3 Balanced Tabs - No Supabase) -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-forest-800 border-t border-forest-900 grid grid-cols-3 h-16 py-1.5">
+      <button type="button" onclick="setAdminTab('overview')" data-amtab="overview" class="amtab-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        <span>Overview</span>
+      </button>
+      <button type="button" onclick="setAdminTab('bookings')" data-amtab="bookings" class="amtab-btn relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <span>Bookings</span>
+      </button>
+      <button type="button" onclick="setAdminTab('setup')" data-amtab="setup" class="amtab-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span>Setup</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ======================================================================
+       MODAL 1: PICTURE 5 + PICTURE 4 CUSTOMER CALENDAR DATE PICKER
+  ======================================================================= -->
+  <div id="calendar-modal" class="fixed inset-0 z-50 hidden bg-forest-950/60 backdrop-blur-sm flex items-center justify-center p-4" hidden>
+    <div class="glass-white rounded-3xl max-w-sm w-full p-5 sm:p-6 shadow-float space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-6 h-6 rounded-lg bg-forest-800 text-cream-50 text-xs font-extrabold flex items-center justify-center">1</span>
+          <h3 class="font-display font-bold text-base uppercase tracking-wide text-forest-950">Select Date</h3>
+        </div>
+        <button type="button" onclick="closeCalendarModal()" class="w-8 h-8 rounded-full bg-cream-100 hover:bg-cream-200 text-forest-900 flex items-center justify-center font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <!-- Month Navigator (Picture 5 style) -->
+      <div class="flex items-center justify-between bg-cream-100/80 rounded-2xl px-3 py-2">
+        <button type="button" onclick="shiftCustCalMonth(-1)" class="w-8 h-8 rounded-xl bg-white hover:bg-cream-200 text-forest-900 font-bold shadow-sm transition cursor-pointer">&larr;</button>
+        <span id="cust-cal-month-title" class="font-display font-extrabold text-sm uppercase tracking-wider text-forest-950">Month Year</span>
+        <button type="button" onclick="shiftCustCalMonth(1)" class="w-8 h-8 rounded-xl bg-white hover:bg-cream-200 text-forest-900 font-bold shadow-sm transition cursor-pointer">&rarr;</button>
+      </div>
+
+      <!-- Weekday Labels -->
+      <div class="grid grid-cols-7 text-center text-[10px] font-extrabold uppercase tracking-wider text-forest-800/55">
+        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+      </div>
+
+      <!-- Date Cells -->
+      <div id="cust-cal-grid" class="grid grid-cols-7 gap-1.5 text-center"></div>
+
+      <div class="flex items-center justify-between pt-2 border-t border-forest-800/10 text-[11px] text-forest-800/70">
+        <span>Past dates are disabled</span>
+        <button type="button" onclick="jumpToToday(); closeCalendarModal();" class="font-extrabold text-forest-800 hover:underline cursor-pointer">Jump to Today</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL 2: 3-STEP CUSTOMER CHECKOUT & REAL RECEIPT UPLOAD
+  ======================================================================= -->
+  <div id="checkout-modal" class="fixed inset-0 z-50 hidden bg-forest-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" hidden>
+    <div class="bg-cream-50 border border-forest-800/15 rounded-t-3xl sm:rounded-3xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-float">
+      <div class="sticky top-0 bg-forest-800 text-cream-50 px-5 py-4 flex items-center justify-between z-10">
+        <div>
+          <span id="co-step-tag" class="text-[11px] font-bold uppercase tracking-wider text-cream-200/80">Step 1 of 3 • Guest Details</span>
+          <h3 id="co-step-title" class="font-display font-bold text-lg text-cream-50">Confirm Slots &amp; Contact</h3>
+        </div>
+        <button type="button" onclick="closeCheckoutModal()" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-cream-50 flex items-center justify-center font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <!-- STEP 1 -->
+      <div id="co-step-1" class="p-5 space-y-4">
+        <div class="bg-white border border-forest-800/10 rounded-2xl p-4 space-y-2 shadow-sm">
+          <div class="flex items-center justify-between text-xs text-forest-800/70">
+            <span>Reservation Date</span>
+            <span id="co-date-label" class="font-extrabold text-forest-950"></span>
+          </div>
+          <div id="co-slot-list" class="divide-y divide-forest-800/8"></div>
+          <div class="pt-2 border-t border-forest-800/10 flex items-center justify-between text-sm font-extrabold text-forest-950">
+            <span>Court Subtotal</span>
+            <span id="co-subtotal">₱0</span>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-forest-900 mb-1">Full Name *</label>
+            <input id="co-name" type="text" placeholder="e.g. Juan Dela Cruz" class="tap-target w-full bg-white border border-forest-800/15 rounded-xl px-3.5 py-2.5 text-sm text-forest-950 focus:outline-none focus:border-forest-800" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-forest-900 mb-1">Mobile Number (+63) *</label>
+            <div class="flex">
+              <span class="inline-flex items-center px-3 rounded-l-xl bg-cream-200/70 border border-r-0 border-forest-800/15 text-xs text-forest-900 font-extrabold">+63</span>
+              <input id="co-phone" type="tel" maxlength="16" placeholder="9171234567" class="tap-target w-full bg-white border border-forest-800/15 rounded-r-xl px-3.5 py-2.5 text-sm text-forest-950 focus:outline-none focus:border-forest-800" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-forest-900 mb-1">Notes (Optional)</label>
+            <input id="co-notes" type="text" placeholder="e.g. Need 2 paddle rentals" class="tap-target w-full bg-white border border-forest-800/15 rounded-xl px-3.5 py-2.5 text-sm text-forest-950 focus:outline-none focus:border-forest-800" />
+          </div>
+        </div>
+
+        <p id="co-err-1" class="hidden text-xs font-bold text-clay-600 bg-clay-100 px-3 py-2 rounded-xl"></p>
+
+        <button type="button" onclick="goCheckoutStep2()" class="tap-target w-full py-3.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 font-extrabold text-sm shadow transition cursor-pointer">
+          Hold Slots for 10 Minutes &rarr;
+        </button>
+      </div>
+
+      <!-- STEP 2 -->
+      <div id="co-step-2" class="hidden p-5 space-y-4">
+        <div class="bg-amberwarm-100 border border-amberwarm-600/25 rounded-2xl p-3.5 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-extrabold uppercase tracking-wider text-amberwarm-600">Temporary Slot Hold</p>
+            <p class="text-xs text-forest-900/80 mt-0.5">Complete payment before the timer runs out.</p>
+          </div>
+          <span id="co-timer-1" class="font-display font-extrabold text-2xl text-forest-950">10:00</span>
+        </div>
+
+        <div class="bg-white border border-forest-800/10 rounded-2xl p-4 space-y-2 text-sm shadow-sm">
+          <div class="flex justify-between text-forest-900/80">
+            <span>Court Rental Subtotal</span>
+            <span id="co2-sub" class="font-bold text-forest-950">₱0</span>
+          </div>
+          <div class="flex justify-between text-forest-900/80">
+            <span>System Usage Fee</span>
+            <span id="co2-fee" class="font-bold text-forest-950">₱50</span>
+          </div>
+          <div class="pt-2 border-t border-forest-800/10 flex justify-between text-base font-extrabold">
+            <span class="text-forest-950">Total Amount Due</span>
+            <span id="co2-total" class="text-forest-800">₱0</span>
+          </div>
+        </div>
+
+        <div class="bg-cream-100/80 border border-forest-800/10 rounded-2xl p-3.5 text-xs text-forest-900/80 space-y-1">
+          <p class="font-extrabold text-forest-950">Booking &amp; Verification Policy:</p>
+          <p>• Free rescheduling at least 6 hours before your scheduled time.</p>
+          <p>• Bookings require a valid GCash or Maya payment screenshot for owner verification.</p>
+        </div>
+
+        <label class="flex items-start gap-2.5 text-xs text-forest-900 cursor-pointer">
+          <input id="co-agree" type="checkbox" class="mt-0.5 accent-forest-800 w-4 h-4" />
+          <span>I confirm my selected schedule and agree to JRCC Courtside's booking policy.</span>
+        </label>
+        <p id="co-err-2" class="hidden text-xs font-bold text-clay-600 bg-clay-100 px-3 py-2 rounded-xl"></p>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" onclick="showCheckoutStep(1)" class="tap-target py-3 rounded-xl bg-cream-200 hover:bg-cream-300 text-forest-950 text-xs font-extrabold transition cursor-pointer">&larr; Back</button>
+          <button type="button" onclick="goCheckoutStep3()" class="tap-target py-3 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-extrabold transition cursor-pointer">Pay via QR &rarr;</button>
+        </div>
+      </div>
+
+      <!-- STEP 3 (REAL RECEIPT UPLOAD MANDATORY - NO SAMPLE BUTTON) -->
+      <div id="co-step-3" class="hidden p-5 space-y-4">
+        <div class="flex items-center justify-between bg-white px-4 py-2.5 rounded-xl border border-forest-800/10">
+          <span class="text-xs font-semibold text-forest-800/75">Hold Time Remaining</span>
+          <span id="co-timer-2" class="font-display font-extrabold text-base text-amberwarm-600">10:00</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 bg-cream-200/70 p-1 rounded-xl">
+          <button type="button" id="wbtn-gcash" onclick="selectWallet('GCash')" class="py-2 rounded-lg text-xs font-extrabold transition cursor-pointer">GCash QR</button>
+          <button type="button" id="wbtn-maya" onclick="selectWallet('Maya')" class="py-2 rounded-lg text-xs font-extrabold transition cursor-pointer">Maya QR</button>
+        </div>
+
+        <div class="bg-white border border-forest-800/12 rounded-2xl p-4 text-center space-y-2 shadow-sm">
+          <p id="qr-title" class="font-display font-extrabold text-sm text-blue-700">SCAN TO PAY VIA GCASH</p>
+          <div class="w-36 h-36 mx-auto bg-cream-50 border-2 border-dashed border-forest-800/20 rounded-xl flex items-center justify-center p-2">
+            <svg class="w-28 h-28 text-forest-950" viewBox="0 0 100 100" fill="currentColor">
+              <rect x="8" y="8" width="26" height="26" fill="none" stroke="currentColor" stroke-width="6"/>
+              <rect x="15" y="15" width="12" height="12"/>
+              <rect x="66" y="8" width="26" height="26" fill="none" stroke="currentColor" stroke-width="6"/>
+              <rect x="73" y="15" width="12" height="12"/>
+              <rect x="8" y="66" width="26" height="26" fill="none" stroke="currentColor" stroke-width="6"/>
+              <rect x="15" y="73" width="12" height="12"/>
+              <rect x="42" y="12" width="8" height="8"/><rect x="52" y="22" width="8" height="8"/>
+              <rect x="42" y="42" width="16" height="16"/><rect x="66" y="46" width="10" height="10"/>
+              <rect x="46" y="68" width="10" height="10"/><rect x="70" y="70" width="18" height="18"/>
+            </svg>
+          </div>
+          <p class="text-xs font-bold text-forest-900">JRCC COURTSIDE ARENA</p>
+          <div class="flex items-center justify-center gap-2">
+            <span id="qr-number" class="font-mono font-bold text-sm text-forest-950">0917 884 2910</span>
+            <button type="button" onclick="copyWalletNumber()" class="px-2.5 py-0.5 rounded-lg bg-cream-200 hover:bg-cream-300 text-[11px] font-extrabold text-forest-950 cursor-pointer">Copy</button>
+          </div>
+          <p class="text-xs text-forest-800/70">Exact Amount: <strong id="qr-amount" class="text-forest-950">₱0</strong></p>
+        </div>
+
+        <div class="space-y-2">
+          <label class="block text-xs font-bold text-forest-900">Upload Official Payment Screenshot *</label>
+          <label class="block w-full cursor-pointer bg-white hover:bg-cream-100 border-2 border-dashed border-forest-800/20 rounded-2xl p-4 text-center text-xs font-semibold text-forest-900 transition">
+            <span id="receipt-upload-label">Tap to select your GCash / Maya receipt image (JPG or PNG)</span>
+            <input id="receipt-file-input" type="file" accept="image/*" onchange="handleReceiptFile(event)" class="hidden" />
+          </label>
+          <div id="receipt-preview-strip" class="hidden bg-sage-100 border border-sage-500/30 rounded-xl p-2.5 flex items-center gap-3">
+            <img id="receipt-mini-thumb" src="" alt="Receipt preview" class="w-10 h-10 rounded-lg object-cover border border-forest-800/15" />
+            <div class="min-w-0 flex-1">
+              <p id="receipt-file-name" class="text-xs font-bold text-forest-950 truncate">receipt.jpg</p>
+              <p class="text-[11px] font-semibold text-sage-600">Ready for verification ✓</p>
+            </div>
+          </div>
+        </div>
+
+        <p id="co-err-3" class="hidden text-xs font-bold text-clay-600 bg-clay-100 px-3 py-2 rounded-xl"></p>
+
+        <button type="button" onclick="submitCustomerBooking()" class="tap-target w-full py-3.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 font-extrabold text-sm shadow transition cursor-pointer">
+          Submit Booking for Approval
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL 3: ADMIN BOOKING DETAILS & FULL SCREENSHOT INSPECTOR
+  ======================================================================= -->
+  <div id="inspector-modal" class="fixed inset-0 z-50 hidden bg-forest-950/75 backdrop-blur-sm flex items-center justify-center p-4" hidden>
+    <div class="bg-cream-50 border border-forest-800/15 rounded-3xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 shadow-float space-y-4">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <span id="ins-ref" class="font-mono text-xs font-extrabold text-sage-600">JRCC-1042</span>
+          <h3 id="ins-player" class="font-display font-bold text-xl text-forest-950">Player Name</h3>
+          <p id="ins-phone" class="text-xs text-forest-800/70"></p>
+        </div>
+        <button type="button" onclick="closeInspectorModal()" class="w-8 h-8 rounded-full bg-cream-200 hover:bg-cream-300 text-forest-950 flex items-center justify-center font-bold cursor-pointer">&times;</button>
+      </div>
+
+      <!-- Full Payment Screenshot Preview -->
+      <div id="ins-receipt-box" class="bg-white border border-forest-800/10 rounded-2xl p-3 text-center"></div>
+
+      <!-- Full Booking Details -->
+      <div id="ins-details" class="bg-white border border-forest-800/10 rounded-2xl p-3.5 text-xs text-forest-900 space-y-1.5"></div>
+
+      <!-- Direct Approve / Reject Buttons -->
+      <div id="ins-actions" class="grid grid-cols-2 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL 4: ADMIN WALK-IN BOOKING MODAL
+  ======================================================================= -->
+  <div id="walkin-modal" class="fixed inset-0 z-50 hidden bg-forest-950/65 backdrop-blur-sm flex items-center justify-center p-4" hidden>
+    <div class="bg-cream-50 border border-forest-800/15 rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-float space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-bold text-lg text-forest-950">Add Walk-In Booking</h3>
+        <button type="button" onclick="closeWalkInModal()" class="w-8 h-8 rounded-full bg-cream-200 hover:bg-cream-300 text-forest-950 flex items-center justify-center font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-forest-900 mb-1">Player Name *</label>
+          <input id="wi-name" type="text" placeholder="e.g. Marco Reyes" class="w-full bg-white border border-forest-800/15 rounded-xl px-3 py-2.5 text-forest-950" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-forest-900 mb-1">Date *</label>
+            <input id="wi-date" type="date" class="w-full bg-white border border-forest-800/15 rounded-xl px-3 py-2.5 text-forest-950" />
+          </div>
+          <div>
+            <label class="block font-bold text-forest-900 mb-1">Court *</label>
+            <select id="wi-court" class="w-full bg-white border border-forest-800/15 rounded-xl px-3 py-2.5 text-forest-950"></select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-forest-900 mb-1">Time Slot *</label>
+            <select id="wi-hour" class="w-full bg-white border border-forest-800/15 rounded-xl px-3 py-2.5 text-forest-950"></select>
+          </div>
+          <div>
+            <label class="block font-bold text-forest-900 mb-1">Payment Method</label>
+            <select id="wi-method" class="w-full bg-white border border-forest-800/15 rounded-xl px-3 py-2.5 text-forest-950">
+              <option value="Cash (Front Desk)">Cash (Front Desk)</option>
+              <option value="GCash (In-Person)">GCash (In-Person)</option>
+              <option value="Maya (In-Person)">Maya (In-Person)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <p id="wi-err" class="hidden text-xs font-bold text-clay-600 bg-clay-100 px-3 py-2 rounded-xl"></p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeWalkInModal()" class="px-4 py-2 rounded-xl bg-cream-200 text-forest-950 text-xs font-extrabold cursor-pointer">Cancel</button>
+        <button type="button" onclick="saveWalkIn()" class="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-extrabold cursor-pointer">Confirm Walk-In</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL 5: VENUE INFO MODAL
+  ======================================================================= -->
+  <div id="venue-modal" class="fixed inset-0 z-50 hidden bg-forest-950/65 backdrop-blur-sm flex items-center justify-center p-4" hidden>
+    <div class="bg-cream-50 border border-forest-800/15 rounded-3xl max-w-md w-full p-6 shadow-float space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-bold text-xl text-forest-950">JRCC Courtside Info</h3>
+        <button type="button" onclick="closeVenueModal()" class="w-8 h-8 rounded-full bg-cream-200 hover:bg-cream-300 text-forest-950 flex items-center justify-center font-bold cursor-pointer">&times;</button>
+      </div>
+      <div class="space-y-2.5 text-sm text-forest-900/85">
+        <p><strong class="text-forest-950">Hours:</strong> Open Daily, 6:00 AM – 10:00 PM</p>
+        <p><strong class="text-forest-950">Courts:</strong> 2 Indoor Cushioned Pro Courts (₱150/hr per court)</p>
+        <p><strong class="text-forest-950">Payment:</strong> GCash &amp; Maya QR with screenshot verification</p>
+        <p><strong class="text-forest-950">Footwear:</strong> Non-marking court shoes required on all playing surfaces</p>
+        <p><strong class="text-forest-950">Check-In:</strong> Arrive 10 minutes early and show your booking reference</p>
+      </div>
+      <button type="button" onclick="closeVenueModal()" class="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-extrabold cursor-pointer">Got It</button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       MODAL 6: RESET DEMO DATA CONFIRMATION (NO window.confirm)
+  ======================================================================= -->
+  <div id="reset-confirm-modal" class="fixed inset-0 z-50 hidden bg-forest-950/65 backdrop-blur-sm flex items-center justify-center p-4" hidden>
+    <div class="bg-cream-50 border border-forest-800/15 rounded-3xl max-w-sm w-full p-6 shadow-float space-y-4">
+      <h3 class="font-display font-bold text-lg text-forest-950">Reset Demo Data?</h3>
+      <p class="text-xs text-forest-900/80 leading-relaxed">This restores the default 2 courts (₱150/hr) and sample bookings while keeping your current Admin email and password intact.</p>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="closeResetConfirmModal()" class="py-2.5 rounded-xl bg-cream-200 text-forest-950 text-xs font-extrabold cursor-pointer">Cancel</button>
+        <button type="button" onclick="confirmResetDemoData()" class="py-2.5 rounded-xl bg-clay-500 hover:bg-clay-600 text-white text-xs font-extrabold cursor-pointer">Yes, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed top-16 right-4 z-50 hidden bg-forest-900 text-cream-50 border border-cream-200/20 px-4 py-3 rounded-2xl shadow-float text-xs font-bold flex items-center gap-2.5" hidden>
+    <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+    <span id="toast-text">Done</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION & DATE HELPERS
+    // =========================================================================
+    const STORAGE_KEY = 'jrcc_courtside_v6';
+    const MY_BOOKINGS_KEY = 'jrcc_my_booking_ids_v6';
+    const HOURS = [6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21];
+    const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const SHORT_MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const SHORT_DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+    function toLocalISO(dt) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, '0');
+      const d = String(dt.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getTodayISO() {
+      return toLocalISO(new Date());
+    }
+
+    function addDaysISO(iso, delta) {
+      const [y, m, d] = iso.split('-').map(Number);
+      const dt = new Date(y, m - 1, d + delta);
+      return toLocalISO(dt);
+    }
+
+    function parseLocalISO(iso) {
+      const [y, m, d] = iso.split('-').map(Number);
+      return new Date(y, m - 1, d);
+    }
+
+    function formatDisplayDate(iso) {
+      const dt = parseLocalISO(iso);
+      return `${SHORT_DAYS[dt.getDay()]}, ${SHORT_MONTHS[dt.getMonth()]} ${dt.getDate()}`;
+    }
+
+    function formatShortHour(h) {
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12} ${suffix}`;
+    }
+
+    function formatHourRange(h) {
+      return `${formatShortHour(h)} – ${formatShortHour(h + 1)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Normalize Philippine mobile input (accepts 917..., 0917..., +63917..., with spaces/hyphens)
+    function normalizePHMobile(raw) {
+      let digits = String(raw || '').replace(/\D/g, '');
+      if (digits.startsWith('63') && digits.length >= 12) digits = digits.slice(2);
+      if (digits.startsWith('0') && digits.length >= 11) digits = digits.slice(1);
+      return digits;
+    }
+
+    // Flexible Device Detection (Phone vs Tablet vs Desktop)
+    function detectDevice() {
+      const w = window.innerWidth;
+      const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      let device = 'desktop';
+      if (w < 640 || (coarse && w < 768)) device = 'phone';
+      else if (w < 1024) device = 'tablet';
+      document.documentElement.dataset.device = device;
+      return device;
+    }
+
+    // Generate clean inline SVG receipt preview for seeded demo bookings only
+    // (Customers MUST still upload a real image file—never a sample button)
+    function makeSeededReceiptSvg(ref, method, amount) {
+      const accent = method === 'Maya' ? '#1F6E54' : '#1D4ED8';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220" viewBox="0 0 320 220">
+        <rect width="320" height="220" rx="16" fill="#FAF5EC"/>
+        <rect x="0" y="0" width="320" height="54" rx="16" fill="${accent}"/>
+        <text x="20" y="34" font-family="sans-serif" font-size="16" font-weight="bold" fill="#FFFFFF">${method} Payment Receipt</text>
+        <text x="20" y="88" font-family="sans-serif" font-size="12" fill="#556B61">Reference</text>
+        <text x="20" y="108" font-family="monospace" font-size="15" font-weight="bold" fill="#063829">${ref}</text>
+        <text x="20" y="142" font-family="sans-serif" font-size="12" fill="#556B61">Amount Paid</text>
+        <text x="20" y="168" font-family="sans-serif" font-size="24" font-weight="bold" fill="#084734">PHP ${amount}.00</text>
+        <text x="20" y="198" font-family="sans-serif" font-size="11" fill="#1F6E54">Status: Transfer Successful</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function getDefaultState() {
+      const today = getTodayISO();
+      const yesterday = addDaysISO(today, -1);
+      const twoDaysAgo = addDaysISO(today, -2);
+      const tomorrow = addDaysISO(today, 1);
+
+      return {
+        adminEmail: 'admin@jrcc.com',
+        adminUsername: 'admin',
+        adminPassword: 'jrcc2026',
+        settings: {
+          systemFee: 50,
+          gcashNumber: '0917 884 2910',
+          mayaNumber: '0918 552 7419'
+        },
+        courts: [
+          { id: 'c1', name: 'Court #1', type: 'Indoor Pro Cushion', rate: 150, active: true },
+          { id: 'c2', name: 'Court #2', type: 'Indoor Pro Cushion', rate: 150, active: true }
+        ],
+        bookings: [
+          {
+            id: 'JRCC-2041',
+            playerName: 'Miguel Tan',
+            phone: '+63 918 902 3310',
+            notes: 'Doubles warm-up',
+            date: today,
+            slots: [
+              { courtId: 'c2', courtName: 'Court #2', hour: 18, rate: 150 },
+              { courtId: 'c2', courtName: 'Court #2', hour: 19, rate: 150 }
+            ],
+            subtotal: 300,
+            systemFee: 50,
+            total: 350,
+            paymentMethod: 'Maya',
+            status: 'Verifying',
+            isWalkIn: false,
+            receiptData: makeSeededReceiptSvg('JRCC-2041', 'Maya', 350),
+            createdAt: 'Today, 10:25 AM'
+          },
+          {
+            id: 'JRCC-2040',
+            playerName: 'Sofia Villanueva',
+            phone: '+63 917 510 6624',
+            notes: 'Need 2 rental paddles',
+            date: tomorrow,
+            slots: [
+              { courtId: 'c1', courtName: 'Court #1', hour: 8, rate: 150 }
+            ],
+            subtotal: 150,
+            systemFee: 50,
+            total: 200,
+            paymentMethod: 'GCash',
+            status: 'Verifying',
+            isWalkIn: false,
+            receiptData: makeSeededReceiptSvg('JRCC-2040', 'GCash', 200),
+            createdAt: 'Today, 9:40 AM'
+          },
+          {
+            id: 'JRCC-2039',
+            playerName: 'Andrea Santos',
+            phone: '+63 917 441 8821',
+            notes: 'Bringing own balls',
+            date: today,
+            slots: [
+              { courtId: 'c1', courtName: 'Court #1', hour: 16, rate: 150 },
+              { courtId: 'c1', courtName: 'Court #1', hour: 17, rate: 150 }
+            ],
+            subtotal: 300,
+            systemFee: 50,
+            total: 350,
+            paymentMethod: 'GCash',
+            status: 'Confirmed',
+            isWalkIn: false,
+            receiptData: makeSeededReceiptSvg('JRCC-2039', 'GCash', 350),
+            createdAt: 'Today, 8:10 AM'
+          },
+          {
+            id: 'JRCC-2038',
+            playerName: 'Carlo Mendoza',
+            phone: '+63 917 221 9081',
+            notes: 'Morning drills',
+            date: today,
+            slots: [
+              { courtId: 'c2', courtName: 'Court #2', hour: 9, rate: 150 }
+            ],
+            subtotal: 150,
+            systemFee: 50,
+            total: 200,
+            paymentMethod: 'GCash',
+            status: 'Confirmed',
+            isWalkIn: false,
+            receiptData: makeSeededReceiptSvg('JRCC-2038', 'GCash', 200),
+            createdAt: 'Yesterday'
+          },
+          {
+            id: 'JRCC-2035',
+            playerName: 'Bianca Lim',
+            phone: '+63 917 883 1120',
+            notes: 'Evening rally',
+            date: yesterday,
+            slots: [
+              { courtId: 'c1', courtName: 'Court #1', hour: 17, rate: 150 },
+              { courtId: 'c1', courtName: 'Court #1', hour: 18, rate: 150 },
+              { courtId: 'c2', courtName: 'Court #2', hour: 18, rate: 150 }
+            ],
+            subtotal: 450,
+            systemFee: 50,
+            total: 500,
+            paymentMethod: 'Maya',
+            status: 'Confirmed',
+            isWalkIn: false,
+            receiptData: makeSeededReceiptSvg('JRCC-2035', 'Maya', 500),
+            createdAt: '2 days ago'
+          },
+          {
+            id: 'WALK-118',
+            playerName: 'Paolo Reyes',
+            phone: 'Front Desk',
+            notes: 'Walk-in doubles',
+            date: twoDaysAgo,
+            slots: [
+              { courtId: 'c2', courtName: 'Court #2', hour: 15, rate: 150 },
+              { courtId: 'c2', courtName: 'Court #2', hour: 16, rate: 150 }
+            ],
+            subtotal: 300,
+            systemFee: 0,
+            total: 300,
+            paymentMethod: 'Cash (Front Desk)',
+            status: 'Confirmed',
+            isWalkIn: true,
+            receiptData: null,
+            createdAt: '2 days ago'
+          }
+        ],
+        blockedSlots: [
+          { id: 'blk-1', date: today, courtId: 'c2', hour: 13, reason: 'Net Check' }
+        ]
+      };
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (!parsed.adminPassword) parsed.adminPassword = 'jrcc2026';
+          if (!parsed.adminEmail) parsed.adminEmail = 'admin@jrcc.com';
+          if (!parsed.adminUsername) parsed.adminUsername = 'admin';
+          if (!Array.isArray(parsed.courts) || !parsed.courts.length) {
+            parsed.courts = getDefaultState().courts;
+          }
+          if (!Array.isArray(parsed.bookings)) parsed.bookings = [];
+          if (!Array.isArray(parsed.blockedSlots)) parsed.blockedSlots = [];
+          return parsed;
+        }
+      } catch (e) {}
+      const fresh = getDefaultState();
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh)); } catch (e) {}
+      return fresh;
+    }
+
+    function loadMyBookingIds() {
+      try {
+        const raw = localStorage.getItem(MY_BOOKINGS_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return [];
+    }
+
+    // =========================================================================
+    // RUNTIME STATE
+    // =========================================================================
+    let appState = loadState();
+    let myBookingIds = loadMyBookingIds();
+
+    // Admin session is NEVER persisted in localStorage
+    let currentPhase = 'lobby';
+    let isAdminAuthenticated = false;
+    let customerTab = 'book';
+    let adminTab = 'overview';
+
+    // Customer Scheduler State
+    let selectedDate = getTodayISO();
+    let custCalYear = new Date().getFullYear();
+    let custCalMonth = new Date().getMonth();
+    let timeFilter = 'all';
+    let mobileFocusedCourtId = null;
+    let selectedSlots = [];
+    let historyFilter = 'upcoming';
+
+    // Checkout State
+    let selectedWallet = 'GCash';
+    let uploadedReceiptData = null;
+    let holdSeconds = 600;
+    let holdTimerInterval = null;
+
+    // Admin Dashboard State
+    let queueFilter = 'Verifying';
+    let adminLogFilter = 'all';
+    let adminSelectedDate = getTodayISO();
+    let adminCalYear = new Date().getFullYear();
+    let adminCalMonth = new Date().getMonth();
+    let graphRange = 'day'; // 'day' | 'week' | 'month'
+    let activeGraphPointIdx = null;
+
+    // =========================================================================
+    // VISIBILITY, STORAGE & TOAST HELPERS
+    // =========================================================================
+    function setVisible(elOrId, visible) {
+      const el = typeof elOrId === 'string' ? document.getElementById(elOrId) : elOrId;
+      if (!el) return;
+      el.hidden = !visible;
+      el.classList.toggle('hidden', !visible);
+    }
+
+    function closeAllModals() {
+      clearInterval(holdTimerInterval);
+      ['calendar-modal', 'checkout-modal', 'inspector-modal', 'walkin-modal', 'venue-modal', 'reset-confirm-modal']
+        .forEach(id => setVisible(id, false));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        localStorage.setItem(MY_BOOKINGS_KEY, JSON.stringify(myBookingIds));
+      } catch (e) {
+        showToast('Storage almost full — consider using smaller receipt images.');
+      }
+      updateAllBadges();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      const txt = document.getElementById('toast-text');
+      if (!el || !txt) return;
+      txt.textContent = msg;
+      setVisible(el, true);
+      clearTimeout(window._jrccToastTimer);
+      window._jrccToastTimer = setTimeout(() => setVisible(el, false), 3200);
+    }
+
+    // =========================================================================
+    // PHASE ROUTING & STRICT DOOR-LIKE AUDIENCE SEGREGATION
+    // Only the active phase is mounted in layout; all others are hidden & inert.
+    // =========================================================================
+    function showPhase(phase) {
+      if (phase === 'admin' && !isAdminAuthenticated) {
+        phase = 'admin-login';
+      }
+
+      closeAllModals();
+      currentPhase = phase;
+      document.body.dataset.phase = phase;
+
+      ['lobby', 'admin-login', 'customer', 'admin'].forEach(p => {
+        const el = document.getElementById(`phase-${p}`);
+        if (!el) return;
+        const isActive = p === phase;
+        el.classList.toggle('phase-active', isActive);
+        el.hidden = !isActive;
+        el.inert = !isActive;
+        el.setAttribute('aria-hidden', String(!isActive));
+      });
+
+      if (phase !== 'customer') {
+        setVisible('floating-book-bar', false);
+      }
+
+      if (phase === 'lobby') {
+        renderLobbyAndLoginStats();
+      } else if (phase === 'admin-login') {
+        renderLobbyAndLoginStats();
+        const err = document.getElementById('admin-login-error');
+        if (err) err.classList.add('hidden');
+        const pwInput = document.getElementById('admin-login-pw');
+        if (pwInput) pwInput.value = '';
+        setTimeout(() => document.getElementById('admin-login-id')?.focus(), 80);
+      } else if (phase === 'customer') {
+        setCustomerTab(customerTab);
+      } else if (phase === 'admin') {
+        setAdminTab(adminTab);
+      }
+
+      window.scrollTo(0, 0);
+    }
+
+    function enterCustomerPortal(tab = 'book', focusCourtId = null) {
+      customerTab = tab;
+      if (focusCourtId && appState.courts.some(c => c.id === focusCourtId)) {
+        mobileFocusedCourtId = focusCourtId;
+      }
+      showPhase('customer');
+    }
+
+    function openAdminLoginPortal() {
+      isAdminAuthenticated = false;
+      showPhase('admin-login');
+    }
+
+    function toggleAdminPwVisibility() {
+      const inp = document.getElementById('admin-login-pw');
+      if (!inp) return;
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    }
+
+    function handleAdminLoginSubmit(e) {
+      e.preventDefault();
+      const idVal = (document.getElementById('admin-login-id').value || '').trim().toLowerCase();
+      const pwVal = document.getElementById('admin-login-pw').value || '';
+      const err = document.getElementById('admin-login-error');
+
+      const validEmail = (appState.adminEmail || 'admin@jrcc.com').toLowerCase();
+      const validUser = (appState.adminUsername || 'admin').toLowerCase();
+      const validPw = appState.adminPassword || 'jrcc2026';
+
+      if ((idVal === validEmail || idVal === validUser) && pwVal === validPw) {
+        err.classList.add('hidden');
+        isAdminAuthenticated = true;
+        document.getElementById('admin-login-pw').value = '';
+        adminTab = 'overview';
+        showPhase('admin');
+        showToast('Signed in to JRCC Admin Dashboard.');
+      } else {
+        err.textContent = 'Invalid email/username or password. Please try again.';
+        err.classList.remove('hidden');
+      }
+    }
+
+    function lockAndExitAdmin() {
+      isAdminAuthenticated = false;
+      showPhase('lobby');
+      showToast('Admin session locked.');
+    }
+
+    function updateAllBadges() {
+      const myActive = appState.bookings.filter(b => myBookingIds.includes(b.id) && b.status !== 'Cancelled').length;
+      const pendingCount = appState.bookings.filter(b => b.status === 'Verifying').length;
+
+      ['gw-my-bookings-pill', 'gw-my-bookings-pill-mob', 'cust-nav-badge', 'cust-mnav-badge'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (myActive > 0) {
+          el.textContent = myActive;
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+
+      const adminPill = document.getElementById('admin-pending-pill');
+      if (adminPill) adminPill.textContent = pendingCount;
+    }
+
+    // =========================================================================
+    // SLOT AVAILABILITY ENGINE
+    // =========================================================================
+    function getSlotStatus(dateISO, courtId, hour) {
+      const court = appState.courts.find(c => c.id === courtId);
+      if (!court || !court.active) return { status: 'Closed', label: 'Closed' };
+
+      const blocked = appState.blockedSlots.find(b => b.date === dateISO && b.courtId === courtId && b.hour === hour);
+      if (blocked) return { status: 'Blocked', label: blocked.reason || 'Blocked' };
+
+      for (const b of appState.bookings) {
+        if (b.status === 'Cancelled') continue;
+        if (b.date === dateISO && b.slots.some(s => s.courtId === courtId && s.hour === hour)) {
+          return {
+            status: b.status,
+            label: b.status === 'Verifying' ? 'Verifying' : 'Reserved',
+            booking: b
+          };
+        }
+      }
+      return { status: 'Available', label: `₱${court.rate}` };
+    }
+
+    // =========================================================================
+    // PHASE 1A LOBBY & PHASE 1B LOGIN LIVE STATS
+    // =========================================================================
+    function renderLobbyAndLoginStats() {
+      const today = getTodayISO();
+      const nowHour = new Date().getHours();
+      const activeCourts = appState.courts.filter(c => c.active);
+      const firstRate = activeCourts[0]?.rate ?? appState.courts[0]?.rate ?? 150;
+
+      const todayBookings = appState.bookings.filter(b => b.date === today && b.status !== 'Cancelled');
+      const pendingCount = appState.bookings.filter(b => b.status === 'Verifying').length;
+
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setTxt('gw-stat-courts', activeCourts.length);
+      setTxt('gw-stat-rate', `₱${firstRate}`);
+      setTxt('gw-hero-rate-inline', `₱${firstRate}/hr`);
+      setTxt('gw-today-date-label', formatDisplayDate(today));
+
+      setTxt('login-stat-courts', activeCourts.length);
+      setTxt('login-stat-today', todayBookings.length);
+      setTxt('login-stat-pending', pendingCount);
+
+      const gwCourtGrid = document.getElementById('gw-courts-hours-grid');
+      if (gwCourtGrid) {
+        const remainingPool = HOURS.filter(h => h >= nowHour);
+        const maxRemaining = Math.max(1, remainingPool.length);
+
+        if (!appState.courts.length) {
+          gwCourtGrid.innerHTML = `<div class="sm:col-span-2 glass-card rounded-2xl p-4 text-center text-xs font-semibold text-forest-800/70">No courts configured yet.</div>`;
+        } else {
+          gwCourtGrid.innerHTML = appState.courts.map(c => {
+            const openHours = c.active
+              ? remainingPool.filter(h => getSlotStatus(today, c.id, h).status === 'Available')
+              : [];
+            const hrsLeft = openHours.length;
+            const nextHourText = !c.active
+              ? 'Maintenance'
+              : remainingPool.length === 0
+              ? 'Opens 6 AM'
+              : hrsLeft > 0
+              ? `Next: ${formatShortHour(openHours[0])}`
+              : 'Fully booked';
+            const pct = c.active && remainingPool.length > 0
+              ? Math.round((hrsLeft / maxRemaining) * 100)
+              : 0;
+            const statusLabel = !c.active
+              ? 'Closed'
+              : remainingPool.length === 0
+              ? 'Ended'
+              : hrsLeft > 0
+              ? 'Ready'
+              : 'Full';
+            const statusStyle = !c.active || hrsLeft === 0
+              ? 'bg-clay-100 text-clay-600'
+              : 'bg-sage-100 text-sage-600';
+            const safeCourtId = escapeHtml(c.id).replace(/'/g, '&#39;');
+
+            return `
+              <button type="button" onclick="enterCustomerPortal('book', '${safeCourtId}')" class="glass-card rounded-3xl p-3.5 shadow-card hover:shadow-soft hover:border-forest-800/35 transition text-left flex flex-col justify-between gap-2.5 cursor-pointer group">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-display font-bold text-base text-forest-950 group-hover:text-forest-800 transition truncate">${escapeHtml(c.name)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0 ${statusStyle}">${statusLabel}</span>
+                </div>
+
+                <!-- Stylized Pickleball Court Icon Visual -->
+                <div class="relative rounded-2xl bg-forest-800 p-2 border border-forest-900 overflow-hidden shadow-inner">
+                  <svg class="w-full h-14 sm:h-16 text-cream-100/90" viewBox="0 0 180 86" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <rect x="6" y="6" width="168" height="74" rx="4" stroke="currentColor" stroke-width="2" fill="#0F5E46" fill-opacity="0.55"/>
+                    <rect x="62" y="6" width="56" height="74" fill="#F5DEC4" fill-opacity="0.16"/>
+                    <line x1="62" y1="6" x2="62" y2="80" stroke="currentColor" stroke-width="1.8"/>
+                    <line x1="118" y1="6" x2="118" y2="80" stroke="currentColor" stroke-width="1.8"/>
+                    <line x1="6" y1="43" x2="62" y2="43" stroke="currentColor" stroke-width="1.6"/>
+                    <line x1="118" y1="43" x2="174" y2="43" stroke="currentColor" stroke-width="1.6"/>
+                    <line x1="90" y1="2" x2="90" y2="84" stroke="#F5DEC4" stroke-width="2.4" stroke-dasharray="4 3"/>
+                  </svg>
+                  <span class="absolute bottom-1 right-2 text-[10px] font-bold text-cream-200/95">₱${c.rate}/hr</span>
+                </div>
+
+                <!-- Hours Left Projection -->
+                <div class="space-y-1.5">
+                  <div class="flex items-baseline justify-between gap-2">
+                    <div class="flex items-baseline gap-1.5">
+                      <span class="font-display font-extrabold text-2xl leading-none ${hrsLeft > 0 ? 'text-forest-950' : 'text-clay-600'}">${hrsLeft}</span>
+                      <span class="text-xs font-bold text-forest-800/75">${hrsLeft === 1 ? 'hr left' : 'hrs left'}</span>
+                    </div>
+                    <span class="text-[10px] font-bold text-forest-700 truncate">${nextHourText}</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-cream-200 overflow-hidden">
+                    <div class="h-full rounded-full ${hrsLeft > 0 ? 'bg-forest-800' : 'bg-clay-500/50'} transition-all duration-300" style="width:${pct}%"></div>
+                  </div>
+                </div>
+              </button>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    // =========================================================================
+    // PHASE 2A: CUSTOMER PORTAL (BOOKING SCHEDULER + CALENDAR + HISTORY)
+    // =========================================================================
+    function setCustomerTab(tab) {
+      customerTab = tab;
+      setVisible('customer-tab-book', tab === 'book');
+      setVisible('customer-tab-bookings', tab === 'bookings');
+
+      document.querySelectorAll('.ctab-btn').forEach(btn => {
+        const active = btn.dataset.ctab === tab;
+        btn.className = `ctab-btn px-4 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+          active ? 'bg-cream-200 text-forest-950 shadow-sm' : 'text-cream-100/80 hover:text-cream-50'
+        }`;
+      });
+
+      document.querySelectorAll('.cmtab-btn').forEach(btn => {
+        const active = btn.dataset.cmtab === tab;
+        btn.classList.toggle('text-cream-200', active);
+        btn.classList.toggle('text-cream-100/55', !active);
+      });
+
+      if (tab === 'book') {
+        renderScheduler();
+        updateFloatingBookBar();
+      } else {
+        setVisible('floating-book-bar', false);
+        renderCustomerBookings();
+      }
+    }
+
+    function jumpToToday() {
+      selectedDate = getTodayISO();
+      selectedSlots = [];
+      renderScheduler();
+      updateFloatingBookBar();
+    }
+
+    function changeCustomerDate(delta) {
+      const next = addDaysISO(selectedDate, delta);
+      if (next < getTodayISO()) {
+        showToast('Past dates cannot be booked.');
+        return;
+      }
+      selectedDate = next;
+      selectedSlots = [];
+      renderScheduler();
+      updateFloatingBookBar();
+    }
+
+    function setTimeFilter(filter) {
+      timeFilter = filter;
+      renderScheduler();
+    }
+
+    function setMobileFocusedCourt(courtId) {
+      mobileFocusedCourtId = courtId;
+      renderScheduler();
+    }
+
+    function renderScheduler() {
+      const today = getTodayISO();
+      const nowHour = new Date().getHours();
+      const dateTitle = document.getElementById('scheduler-date-title');
+      if (dateTitle) {
+        dateTitle.textContent = selectedDate === today
+          ? `Today, ${formatDisplayDate(selectedDate).split(', ')[1]}`
+          : formatDisplayDate(selectedDate);
+      }
+
+      document.querySelectorAll('.tfilter-pill').forEach(btn => {
+        const active = btn.dataset.tfilter === timeFilter;
+        btn.className = `tfilter-pill px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+          active ? 'bg-forest-800 text-cream-50 shadow-sm' : 'bg-cream-100 text-forest-900/80 hover:bg-cream-200'
+        }`;
+      });
+
+      const isPhone = detectDevice() === 'phone';
+      if (!mobileFocusedCourtId || !appState.courts.some(c => c.id === mobileFocusedCourtId)) {
+        mobileFocusedCourtId = appState.courts[0]?.id || null;
+      }
+
+      const switcher = document.getElementById('mobile-court-switcher');
+      if (switcher) {
+        switcher.innerHTML = appState.courts.map(c => {
+          const active = c.id === mobileFocusedCourtId;
+          const safeId = escapeHtml(c.id).replace(/'/g, '&#39;');
+          return `
+            <button type="button" onclick="setMobileFocusedCourt('${safeId}')" class="flex-1 py-1.5 px-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+              active ? 'bg-forest-800 text-cream-50 shadow-sm' : 'text-forest-900/75'
+            }">${escapeHtml(c.name)}</button>
+          `;
+        }).join('');
+      }
+
+      const visibleCourts = isPhone
+        ? appState.courts.filter(c => c.id === mobileFocusedCourtId)
+        : appState.courts;
+
+      const colCount = visibleCourts.length;
+      const gridTemplate = `84px repeat(${Math.max(1, colCount)}, minmax(0, 1fr))`;
+
+      const headerRow = document.getElementById('scheduler-header-row');
+      headerRow.style.gridTemplateColumns = gridTemplate;
+      headerRow.innerHTML = `
+        <div class="py-3 px-3 text-[11px] font-extrabold uppercase tracking-wider text-cream-200/80 flex items-center">Time</div>
+        ${visibleCourts.map(c => `
+          <div class="py-3 px-3 sm:px-4 border-l border-white/10">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-display font-bold text-sm sm:text-base text-cream-50">${escapeHtml(c.name)}</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${c.active ? 'bg-cream-200/20 text-cream-100' : 'bg-clay-500/40 text-cream-50'}">
+                ${c.active ? `₱${c.rate}/hr` : 'Closed'}
+              </span>
+            </div>
+            <p class="text-[11px] text-cream-200/70 truncate">${escapeHtml(c.type)}</p>
+          </div>
+        `).join('')}
+      `;
+
+      const filteredHours = HOURS.filter(h => {
+        if (timeFilter === 'morning') return h >= 6 && h < 12;
+        if (timeFilter === 'afternoon') return h >= 12 && h < 17;
+        if (timeFilter === 'evening') return h >= 17 && h <= 21;
+        return true;
+      });
+
+      const body = document.getElementById('scheduler-body');
+      body.innerHTML = filteredHours.map(hour => {
+        const isCurrentHour = selectedDate === today && hour === nowHour;
+        const isPastToday = selectedDate === today && hour < nowHour;
+
+        const cells = visibleCourts.map(court => {
+          const info = getSlotStatus(selectedDate, court.id, hour);
+          const isSelected = selectedSlots.some(s => s.courtId === court.id && s.hour === hour);
+          const safeId = escapeHtml(court.id).replace(/'/g, '&#39;');
+
+          if (isPastToday && info.status === 'Available') {
+            return `
+              <div class="p-2 border-l border-forest-800/8">
+                <div class="h-14 rounded-2xl bg-cream-100/60 border border-forest-800/6 px-3 flex items-center justify-between text-xs text-forest-800/40 font-semibold">
+                  <span>Elapsed</span>
+                  <span class="text-[10px]">Passed</span>
+                </div>
+              </div>
+            `;
+          }
+
+          if (info.status === 'Available') {
+            return `
+              <div class="p-2 border-l border-forest-800/8">
+                <button type="button" onclick="toggleCourtSlot('${safeId}', ${hour})" class="tap-target w-full h-14 rounded-2xl px-3.5 text-left transition flex items-center justify-between cursor-pointer ${
+                  isSelected
+                    ? 'bg-forest-800 text-cream-50 shadow-card ring-2 ring-forest-800/25'
+                    : 'bg-sage-100/80 hover:bg-sage-100 border border-sage-500/30 text-forest-950'
+                }">
+                  <div>
+                    <p class="text-[10px] font-bold ${isSelected ? 'text-cream-200/85' : 'text-sage-600'}">${formatHourRange(hour)}</p>
+                    <p class="text-xs sm:text-sm font-extrabold leading-tight">${isSelected ? 'Selected ✓' : 'Available'}</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-lg text-xs font-extrabold ${
+                    isSelected ? 'bg-cream-200 text-forest-950' : 'bg-white/90 text-forest-900'
+                  }">₱${court.rate}</span>
+                </button>
+              </div>
+            `;
+          }
+
+          if (info.status === 'Verifying') {
+            return `
+              <div class="p-2 border-l border-forest-800/8">
+                <div class="h-14 rounded-2xl bg-amberwarm-100 border border-amberwarm-600/30 px-3.5 flex items-center justify-between">
+                  <div>
+                    <p class="text-[10px] font-bold text-amberwarm-600">${formatHourRange(hour)}</p>
+                    <p class="text-xs font-extrabold text-forest-950">Verifying Payment</p>
+                  </div>
+                  <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-white/80 text-amberwarm-600">Held</span>
+                </div>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="p-2 border-l border-forest-800/8">
+              <div class="h-14 rounded-2xl bg-cream-200/65 border border-forest-800/10 px-3.5 flex items-center justify-between text-forest-900/55">
+                <div>
+                  <p class="text-[10px] font-semibold">${formatHourRange(hour)}</p>
+                  <p class="text-xs font-extrabold">${escapeHtml(info.label)}</p>
+                </div>
+                <span class="text-[10px] font-bold uppercase">${info.status === 'Blocked' ? 'Blocked' : info.status === 'Closed' ? 'Closed' : 'Booked'}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="grid items-center relative ${isCurrentHour ? 'bg-forest-100/40' : ''}" style="grid-template-columns:${gridTemplate}">
+            ${isCurrentHour ? '<div class="absolute left-0 right-0 top-0 h-[2px] bg-clay-500 z-10 pointer-events-none"></div>' : ''}
+            <div class="px-3 py-3 text-xs font-extrabold text-forest-900/75 whitespace-nowrap flex flex-col">
+              <span>${formatShortHour(hour)}</span>
+              ${isCurrentHour ? '<span class="text-[9px] font-extrabold text-clay-600 uppercase">Now</span>' : ''}
+            </div>
+            ${cells}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleCourtSlot(courtId, hour) {
+      const idx = selectedSlots.findIndex(s => s.courtId === courtId && s.hour === hour);
+      if (idx >= 0) selectedSlots.splice(idx, 1);
+      else selectedSlots.push({ courtId, hour });
+      renderScheduler();
+      updateFloatingBookBar();
+    }
+
+    function clearSelectedSlots() {
+      selectedSlots = [];
+      renderScheduler();
+      updateFloatingBookBar();
+    }
+
+    function updateFloatingBookBar() {
+      const bar = document.getElementById('floating-book-bar');
+      if (!bar) return;
+      if (currentPhase !== 'customer' || customerTab !== 'book' || selectedSlots.length === 0) {
+        setVisible(bar, false);
+        return;
+      }
+      const subtotal = selectedSlots.reduce((sum, s) => {
+        const c = appState.courts.find(x => x.id === s.courtId);
+        return sum + (c ? c.rate : 150);
+      }, 0);
+
+      document.getElementById('fb-slot-count').textContent = `${selectedSlots.length} Slot${selectedSlots.length > 1 ? 's' : ''}`;
+      document.getElementById('fb-date-text').textContent = formatDisplayDate(selectedDate);
+      document.getElementById('fb-price-text').innerHTML = `₱${subtotal} <span class="font-sans text-[11px] font-normal text-cream-200/75">+ ₱${appState.settings.systemFee} system fee</span>`;
+      setVisible(bar, true);
+    }
+
+    // Picture 5 Customer Calendar Modal
+    function openCalendarModal() {
+      const dt = parseLocalISO(selectedDate);
+      custCalYear = dt.getFullYear();
+      custCalMonth = dt.getMonth();
+      renderCustCalendar();
+      setVisible('calendar-modal', true);
+    }
+
+    function closeCalendarModal() {
+      setVisible('calendar-modal', false);
+    }
+
+    function shiftCustCalMonth(delta) {
+      custCalMonth += delta;
+      if (custCalMonth < 0) { custCalMonth = 11; custCalYear--; }
+      if (custCalMonth > 11) { custCalMonth = 0; custCalYear++; }
+      renderCustCalendar();
+    }
+
+    function renderCustCalendar() {
+      const today = getTodayISO();
+      document.getElementById('cust-cal-month-title').textContent = `${MONTH_NAMES[custCalMonth]} ${custCalYear}`;
+
+      const firstDay = new Date(custCalYear, custCalMonth, 1).getDay();
+      const daysInMonth = new Date(custCalYear, custCalMonth + 1, 0).getDate();
+
+      let html = '';
+      for (let i = 0; i < firstDay; i++) {
+        html += `<div></div>`;
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${custCalYear}-${String(custCalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const isPast = iso < today;
+        const isSelected = iso === selectedDate;
+        const isToday = iso === today;
+
+        html += `
+          <button type="button" ${isPast ? 'disabled' : `onclick="pickCustomerCalendarDate('${iso}')"`} class="h-10 rounded-xl text-xs font-extrabold transition flex flex-col items-center justify-center ${
+            isSelected
+              ? 'bg-forest-800 text-cream-50 shadow-card'
+              : isPast
+              ? 'text-forest-800/25 cursor-not-allowed'
+              : 'bg-cream-50 hover:bg-cream-200 text-forest-950 border border-forest-800/10 cursor-pointer'
+          }">
+            <span>${d}</span>
+            ${isToday && !isSelected ? '<span class="w-1 h-1 rounded-full bg-forest-800 mt-0.5"></span>' : ''}
+          </button>
+        `;
+      }
+      document.getElementById('cust-cal-grid').innerHTML = html;
+    }
+
+    function pickCustomerCalendarDate(iso) {
+      selectedDate = iso;
+      selectedSlots = [];
+      closeCalendarModal();
+      renderScheduler();
+      updateFloatingBookBar();
+    }
+
+    // =========================================================================
+    // 3-STEP CHECKOUT & REAL RECEIPT UPLOAD
+    // =========================================================================
+    function openCheckoutModal() {
+      if (!selectedSlots.length) return;
+      uploadedReceiptData = null;
+      document.getElementById('receipt-file-input').value = '';
+      document.getElementById('receipt-preview-strip').classList.add('hidden');
+      document.getElementById('receipt-upload-label').textContent = 'Tap to select your GCash / Maya receipt image (JPG or PNG)';
+      document.getElementById('co-agree').checked = false;
+      ['co-err-1', 'co-err-2', 'co-err-3'].forEach(id => document.getElementById(id).classList.add('hidden'));
+
+      const sorted = [...selectedSlots].sort((a, b) => a.courtId.localeCompare(b.courtId) || a.hour - b.hour);
+      let subtotal = 0;
+
+      document.getElementById('co-date-label').textContent = formatDisplayDate(selectedDate);
+      document.getElementById('co-slot-list').innerHTML = sorted.map(s => {
+        const c = appState.courts.find(x => x.id === s.courtId);
+        const rate = c ? c.rate : 150;
+        subtotal += rate;
+        return `
+          <div class="py-2 flex items-center justify-between text-xs">
+            <span class="font-bold text-forest-950">${escapeHtml(c ? c.name : 'Court')} • ${formatHourRange(s.hour)}</span>
+            <span class="font-extrabold text-forest-800">₱${rate}</span>
+          </div>
+        `;
+      }).join('');
+
+      const fee = Number(appState.settings.systemFee) || 0;
+      const total = subtotal + fee;
+      document.getElementById('co-subtotal').textContent = `₱${subtotal}`;
+      document.getElementById('co2-sub').textContent = `₱${subtotal}`;
+      document.getElementById('co2-fee').textContent = `₱${fee}`;
+      document.getElementById('co2-total').textContent = `₱${total}`;
+      document.getElementById('qr-amount').textContent = `₱${total}`;
+
+      showCheckoutStep(1);
+      setVisible('checkout-modal', true);
+    }
+
+    function closeCheckoutModal() {
+      clearInterval(holdTimerInterval);
+      setVisible('checkout-modal', false);
+    }
+
+    function showCheckoutStep(step) {
+      [1, 2, 3].forEach(n => {
+        document.getElementById(`co-step-${n}`).classList.toggle('hidden', n !== step);
+      });
+      const meta = {
+        1: ['Step 1 of 3 • Guest Details', 'Confirm Slots & Contact'],
+        2: ['Step 2 of 3 • 10-Minute Slot Hold', 'Review Total & Policy'],
+        3: ['Step 3 of 3 • QR Payment', 'Scan & Upload Receipt']
+      };
+      document.getElementById('co-step-tag').textContent = meta[step][0];
+      document.getElementById('co-step-title').textContent = meta[step][1];
+    }
+
+    function goCheckoutStep2() {
+      const name = document.getElementById('co-name').value.trim();
+      const digits = normalizePHMobile(document.getElementById('co-phone').value);
+      const err = document.getElementById('co-err-1');
+
+      if (!name || digits.length !== 10 || !digits.startsWith('9')) {
+        err.textContent = 'Enter your full name and a valid 10-digit PH mobile number (e.g. 9171234567).';
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      startHoldTimer();
+      showCheckoutStep(2);
+    }
+
+    function goCheckoutStep3() {
+      const err = document.getElementById('co-err-2');
+      if (!document.getElementById('co-agree').checked) {
+        err.textContent = 'Please check the confirmation box to continue.';
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      selectWallet(selectedWallet);
+      showCheckoutStep(3);
+    }
+
+    function startHoldTimer() {
+      clearInterval(holdTimerInterval);
+      holdSeconds = 600;
+      renderHoldTimer();
+      holdTimerInterval = setInterval(() => {
+        holdSeconds--;
+        renderHoldTimer();
+        if (holdSeconds <= 0) {
+          clearInterval(holdTimerInterval);
+          closeCheckoutModal();
+          showToast('10-minute hold expired. Please select your slots again.');
+        }
+      }, 1000);
+    }
+
+    function renderHoldTimer() {
+      const m = String(Math.floor(holdSeconds / 60)).padStart(2, '0');
+      const s = String(holdSeconds % 60).padStart(2, '0');
+      const txt = `${m}:${s}`;
+      const t1 = document.getElementById('co-timer-1');
+      const t2 = document.getElementById('co-timer-2');
+      if (t1) t1.textContent = txt;
+      if (t2) t2.textContent = txt;
+    }
+
+    function selectWallet(wallet) {
+      selectedWallet = wallet;
+      const g = document.getElementById('wbtn-gcash');
+      const m = document.getElementById('wbtn-maya');
+      const title = document.getElementById('qr-title');
+      const num = document.getElementById('qr-number');
+
+      if (wallet === 'GCash') {
+        g.className = 'py-2 rounded-lg text-xs font-extrabold bg-blue-600 text-white shadow-sm cursor-pointer';
+        m.className = 'py-2 rounded-lg text-xs font-extrabold text-forest-900/75 hover:text-forest-950 cursor-pointer';
+        title.textContent = 'SCAN TO PAY VIA GCASH';
+        title.className = 'font-display font-extrabold text-sm text-blue-700';
+        num.textContent = appState.settings.gcashNumber;
+      } else {
+        m.className = 'py-2 rounded-lg text-xs font-extrabold bg-forest-800 text-cream-50 shadow-sm cursor-pointer';
+        g.className = 'py-2 rounded-lg text-xs font-extrabold text-forest-900/75 hover:text-forest-950 cursor-pointer';
+        title.textContent = 'SCAN TO PAY VIA MAYA';
+        title.className = 'font-display font-extrabold text-sm text-forest-800';
+        num.textContent = appState.settings.mayaNumber;
+      }
+    }
+
+    function copyWalletNumber() {
+      const num = document.getElementById('qr-number').textContent;
+      try {
+        const tmp = document.createElement('textarea');
+        tmp.value = num;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        document.body.removeChild(tmp);
+      } catch (e) {}
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(num).catch(() => {});
+      }
+      showToast(`Copied ${selectedWallet} number: ${num}`);
+    }
+
+    function handleReceiptFile(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select a valid image file (JPG or PNG).');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        uploadedReceiptData = reader.result;
+        document.getElementById('receipt-upload-label').textContent = 'Change uploaded receipt image';
+        document.getElementById('receipt-file-name').textContent = file.name;
+        document.getElementById('receipt-mini-thumb').src = uploadedReceiptData;
+        document.getElementById('receipt-preview-strip').classList.remove('hidden');
+        document.getElementById('co-err-3').classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function submitCustomerBooking() {
+      const err = document.getElementById('co-err-3');
+      if (!uploadedReceiptData) {
+        err.textContent = 'Please upload your official GCash or Maya payment screenshot.';
+        err.classList.remove('hidden');
+        return;
+      }
+
+      for (const s of selectedSlots) {
+        if (getSlotStatus(selectedDate, s.courtId, s.hour).status !== 'Available') {
+          err.textContent = 'One of your selected slots was just taken. Please pick another time.';
+          err.classList.remove('hidden');
+          return;
+        }
+      }
+
+      const name = document.getElementById('co-name').value.trim();
+      const digits = normalizePHMobile(document.getElementById('co-phone').value);
+      const formattedPhone = `+63 ${digits.slice(0,3)} ${digits.slice(3,6)} ${digits.slice(6)}`;
+      const notes = document.getElementById('co-notes').value.trim();
+
+      const slotDetails = [...selectedSlots]
+        .sort((a, b) => a.courtId.localeCompare(b.courtId) || a.hour - b.hour)
+        .map(s => {
+          const c = appState.courts.find(x => x.id === s.courtId);
+          return {
+            courtId: s.courtId,
+            courtName: c ? c.name : 'Court #1',
+            hour: s.hour,
+            rate: c ? c.rate : 150
+          };
+        });
+
+      const subtotal = slotDetails.reduce((sum, s) => sum + s.rate, 0);
+      const sysFee = Number(appState.settings.systemFee) || 0;
+      const refId = 'JRCC-' + Math.floor(2100 + Math.random() * 7800);
+
+      appState.bookings.unshift({
+        id: refId,
+        playerName: name,
+        phone: formattedPhone,
+        notes,
+        date: selectedDate,
+        slots: slotDetails,
+        subtotal,
+        systemFee: sysFee,
+        total: subtotal + sysFee,
+        paymentMethod: selectedWallet,
+        status: 'Verifying',
+        isWalkIn: false,
+        receiptData: uploadedReceiptData,
+        createdAt: 'Just now'
+      });
+
+      myBookingIds.unshift(refId);
+      selectedSlots = [];
+      saveState();
+      closeCheckoutModal();
+      setCustomerTab('bookings');
+      showToast(`Booking ${refId} submitted for owner verification!`);
+    }
+
+    // =========================================================================
+    // CUSTOMER MY SCHEDULE & PAST HISTORY (DEVICE-PRIVATE ONLY)
+    // =========================================================================
+    function setHistoryFilter(filter) {
+      historyFilter = filter;
+      renderCustomerBookings();
+    }
+
+    function renderCustomerBookings() {
+      const today = getTodayISO();
+
+      document.querySelectorAll('.hfilter-btn').forEach(btn => {
+        const active = btn.dataset.hfilter === historyFilter;
+        btn.className = `hfilter-btn px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+          active ? 'bg-forest-800 text-cream-50 shadow-sm' : 'text-forest-900/75 hover:text-forest-950'
+        }`;
+      });
+
+      const own = appState.bookings.filter(b => myBookingIds.includes(b.id));
+      const filtered = own.filter(b => {
+        if (historyFilter === 'upcoming') return b.date >= today && b.status !== 'Cancelled';
+        if (historyFilter === 'past') return b.date < today || b.status === 'Cancelled';
+        return true;
+      });
+
+      const container = document.getElementById('customer-bookings-list');
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="bg-white border border-forest-800/10 rounded-3xl p-10 text-center space-y-2 shadow-card">
+            <p class="font-display font-bold text-lg text-forest-950">No ${historyFilter === 'all' ? '' : historyFilter} bookings on this device</p>
+            <p class="text-xs text-forest-800/65">Reservations you submit from this browser will appear here automatically.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(b => {
+        const badge =
+          b.status === 'Confirmed' ? 'bg-sage-100 text-sage-600' :
+          b.status === 'Verifying' ? 'bg-amberwarm-100 text-amberwarm-600' :
+          'bg-clay-100 text-clay-600';
+
+        return `
+          <div class="bg-white border border-forest-800/10 rounded-3xl p-5 shadow-card space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-mono font-extrabold text-sm text-forest-950">${escapeHtml(b.id)}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${badge}">${escapeHtml(b.status)}</span>
+              </div>
+              <span class="text-xs font-bold text-forest-800/70">${formatDisplayDate(b.date)} • ${escapeHtml(b.paymentMethod)}</span>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              ${b.slots.map(s => `
+                <span class="px-3 py-1.5 rounded-xl bg-cream-50 border border-forest-800/10 text-xs font-bold text-forest-950">
+                  ${escapeHtml(s.courtName)} • ${formatHourRange(s.hour)} (₱${s.rate})
+                </span>
+              `).join('')}
+            </div>
+
+            <div class="pt-3 border-t border-forest-800/8 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span class="font-display font-extrabold text-base text-forest-950">Total: ₱${b.total}</span>
+              <span class="font-semibold text-forest-800/70">
+                ${b.status === 'Verifying' ? 'Waiting for owner approval' : b.status === 'Confirmed' ? 'Confirmed — ready for check-in' : 'Booking cancelled'}
+              </span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // PHASE 2B: OWNER ADMIN DASHBOARD (PICTURE 6 LAYOUT)
+    // =========================================================================
+    function setAdminTab(tab) {
+      adminTab = tab;
+      ['overview', 'bookings', 'setup'].forEach(t => {
+        setVisible(`admin-tab-${t}`, t === tab);
+      });
+
+      document.querySelectorAll('.atab-btn').forEach(btn => {
+        const active = btn.dataset.atab === tab;
+        btn.className = `atab-btn px-4 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+          active ? 'bg-cream-200 text-forest-950 shadow-sm' : 'text-cream-100/80 hover:text-cream-50'
+        }`;
+      });
+
+      document.querySelectorAll('.amtab-btn').forEach(btn => {
+        const active = btn.dataset.amtab === tab;
+        btn.classList.toggle('text-cream-200', active);
+        btn.classList.toggle('text-cream-100/55', !active);
+      });
+
+      if (tab === 'overview') renderAdminOverview();
+      if (tab === 'bookings') renderAdminLog();
+      if (tab === 'setup') renderAdminSetup();
+    }
+
+    function setQueueFilter(filter) {
+      queueFilter = filter;
+      renderAdminOverview();
+    }
+
+    function renderAdminOverview() {
+      renderAdminQueue();
+      renderAdminKpis();
+      renderAdminCalendar();
+      renderAdminGraph();
+      renderAdminRevenueSplit();
+    }
+
+    function renderAdminQueue() {
+      const q = (document.getElementById('queue-search-input')?.value || '').toLowerCase();
+      const pendingAll = appState.bookings.filter(b => b.status === 'Verifying');
+      const countEl = document.getElementById('queue-pending-count');
+      if (countEl) countEl.textContent = `${pendingAll.length} Pending`;
+
+      document.querySelectorAll('.qfilter-btn').forEach(btn => {
+        const active = btn.dataset.qfilter === queueFilter;
+        btn.className = `qfilter-btn py-1.5 rounded-full text-[11px] font-bold transition cursor-pointer ${
+          active ? 'bg-forest-800 text-cream-50 shadow-sm' : 'text-forest-900/70 hover:text-forest-950'
+        }`;
+      });
+
+      const items = appState.bookings.filter(b => {
+        if (queueFilter !== 'all' && b.status !== queueFilter) return false;
+        if (q) {
+          const hay = `${b.id} ${b.playerName} ${b.phone} ${b.slots.map(s => s.courtName).join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const list = document.getElementById('admin-queue-list');
+      if (!items.length) {
+        list.innerHTML = `<div class="bg-cream-50 border border-forest-800/8 rounded-2xl p-5 text-center text-xs font-semibold text-forest-800/60">No bookings in this queue.</div>`;
+        return;
+      }
+
+      list.innerHTML = items.map(b => {
+        const initials = b.playerName.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
+        const cardTint =
+          b.status === 'Verifying' ? 'bg-amberwarm-100/55 border-amberwarm-600/25' :
+          b.status === 'Confirmed' ? 'bg-sage-100/55 border-sage-500/20' :
+          'bg-cream-100/70 border-forest-800/10 opacity-75';
+        const firstSlot = b.slots[0];
+        const slotSummary = firstSlot
+          ? `${firstSlot.courtName} • ${formatShortHour(firstSlot.hour)}${b.slots.length > 1 ? ` (+${b.slots.length - 1})` : ''}`
+          : 'No slots';
+        const safeId = escapeHtml(b.id).replace(/'/g, '&#39;');
+
+        return `
+          <div onclick="openInspectorModal('${safeId}')" class="rounded-2xl border p-3 transition hover:shadow-card cursor-pointer space-y-2.5 ${cardTint}">
+            <div class="flex items-start gap-2.5">
+              <div class="w-9 h-9 rounded-full bg-forest-800 text-cream-50 font-display font-bold text-xs flex items-center justify-center shrink-0">
+                ${escapeHtml(initials)}
+              </div>
+
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1">
+                  <p class="text-xs font-extrabold text-forest-950 truncate">${escapeHtml(b.playerName)}</p>
+                  <span class="font-display font-extrabold text-xs text-forest-950 shrink-0">₱${b.total}</span>
+                </div>
+                <p class="text-[11px] font-semibold text-forest-800/80 truncate">${formatDisplayDate(b.date)} • ${escapeHtml(slotSummary)}</p>
+                <p class="text-[10px] font-mono text-forest-800/55">${escapeHtml(b.id)} • ${escapeHtml(b.paymentMethod)}</p>
+              </div>
+
+              <div class="w-9 h-9 rounded-xl bg-white border border-forest-800/15 overflow-hidden shrink-0 flex items-center justify-center shadow-sm" title="Click to preview full screenshot">
+                ${b.receiptData
+                  ? `<img src="${b.receiptData}" alt="Receipt" class="w-full h-full object-cover" />`
+                  : `<svg class="w-4 h-4 text-forest-800/50" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`
+                }
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-forest-800/8">
+              <span class="text-[10px] font-extrabold uppercase tracking-wide ${
+                b.status === 'Verifying' ? 'text-amberwarm-600' : b.status === 'Confirmed' ? 'text-sage-600' : 'text-clay-600'
+              }">${escapeHtml(b.status)}</span>
+
+              <div class="flex items-center gap-1.5" onclick="event.stopPropagation()">
+                ${b.status === 'Verifying' ? `
+                  <button type="button" onclick="rejectBooking('${safeId}')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-clay-100 text-clay-600 border border-clay-500/25 text-[11px] font-extrabold transition cursor-pointer" title="Reject Booking">✕ Reject</button>
+                  <button type="button" onclick="approveBooking('${safeId}')" class="px-2.5 py-1 rounded-lg bg-forest-800 hover:bg-forest-900 text-cream-50 text-[11px] font-extrabold transition cursor-pointer" title="Approve Booking">✓ Approve</button>
+                ` : `
+                  <button type="button" onclick="openInspectorModal('${safeId}')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-cream-100 text-forest-900 border border-forest-800/12 text-[11px] font-bold transition cursor-pointer">Details &rarr;</button>
+                `}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAdminKpis() {
+      const today = getTodayISO();
+      const thisMonthPrefix = today.slice(0, 7);
+
+      const activeCourtsCount = appState.courts.filter(c => c.active).length;
+      const totalDayCapacity = Math.max(1, activeCourtsCount * HOURS.length);
+
+      const todayNonCancelled = appState.bookings.filter(b => b.date === today && b.status !== 'Cancelled');
+      const todaySlotsCount = todayNonCancelled.reduce((s, b) => s + b.slots.length, 0);
+      const utilPct = Math.min(100, Math.round((todaySlotsCount / totalDayCapacity) * 100));
+
+      const monthBookings = appState.bookings.filter(b => b.date.startsWith(thisMonthPrefix) && b.status !== 'Cancelled');
+      const monthConfirmedRev = monthBookings.filter(b => b.status === 'Confirmed').reduce((s, b) => s + b.total, 0);
+      const monthTargetPct = Math.min(100, Math.round((monthBookings.length / 40) * 100));
+
+      const pendingList = appState.bookings.filter(b => b.status === 'Verifying');
+      const pendingPct = appState.bookings.length
+        ? Math.min(100, Math.round((pendingList.length / appState.bookings.length) * 100))
+        : 0;
+
+      document.getElementById('admin-kpi-strip').innerHTML = `
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-4 sm:p-5 shadow-card space-y-2.5">
+          <div class="flex items-baseline justify-between gap-2">
+            <div class="flex items-baseline gap-2">
+              <span class="font-display font-extrabold text-3xl text-forest-950">${todaySlotsCount}</span>
+              <span class="text-xs font-bold text-forest-800/70">Reserved Today</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-sage-100 text-sage-600 text-[10px] font-extrabold">${utilPct}%</span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px] text-forest-800/60 font-semibold">
+              <span>Court Utilization</span>
+              <span>${todaySlotsCount} / ${totalDayCapacity} hrs</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-cream-200 overflow-hidden">
+              <div class="h-full rounded-full bg-forest-800" style="width:${utilPct}%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-4 sm:p-5 shadow-card space-y-2.5">
+          <div class="flex items-baseline justify-between gap-2">
+            <div class="flex items-baseline gap-2">
+              <span class="font-display font-extrabold text-3xl text-forest-950">${monthBookings.length}</span>
+              <span class="text-xs font-bold text-forest-800/70">Books This Month</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-forest-100 text-forest-800 text-[10px] font-extrabold">₱${monthConfirmedRev.toLocaleString()}</span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px] text-forest-800/60 font-semibold">
+              <span>Monthly Pace</span>
+              <span>${monthTargetPct}%</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-cream-200 overflow-hidden">
+              <div class="h-full rounded-full bg-sage-500" style="width:${monthTargetPct}%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white border border-forest-800/10 rounded-3xl p-4 sm:p-5 shadow-card space-y-2.5">
+          <div class="flex items-baseline justify-between gap-2">
+            <div class="flex items-baseline gap-2">
+              <span class="font-display font-extrabold text-3xl text-amberwarm-600">${pendingList.length}</span>
+              <span class="text-xs font-bold text-forest-800/70">Need Verification</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-amberwarm-100 text-amberwarm-600 text-[10px] font-extrabold">${pendingList.length ? 'Action' : 'Clear'}</span>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-[11px] text-forest-800/60 font-semibold">
+              <span>Pending Queue Share</span>
+              <span>${pendingPct}%</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-cream-200 overflow-hidden">
+              <div class="h-full rounded-full bg-amberwarm-600" style="width:${pendingPct}%"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function shiftAdminCalMonth(delta) {
+      adminCalMonth += delta;
+      if (adminCalMonth < 0) { adminCalMonth = 11; adminCalYear--; }
+      if (adminCalMonth > 11) { adminCalMonth = 0; adminCalYear++; }
+      renderAdminCalendar();
+    }
+
+    function selectAdminDate(iso) {
+      adminSelectedDate = iso;
+      activeGraphPointIdx = null;
+      renderAdminCalendar();
+      renderAdminGraph();
+    }
+
+    function renderAdminCalendar() {
+      document.getElementById('admin-cal-month-label').textContent = `${SHORT_MONTHS[adminCalMonth]} ${adminCalYear}`;
+
+      const firstDaySun = new Date(adminCalYear, adminCalMonth, 1).getDay();
+      const firstDayMon = (firstDaySun + 6) % 7;
+      const daysInMonth = new Date(adminCalYear, adminCalMonth + 1, 0).getDate();
+      const today = getTodayISO();
+
+      let html = '';
+      for (let i = 0; i < firstDayMon; i++) html += `<div></div>`;
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const iso = `${adminCalYear}-${String(adminCalMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const dayBookings = appState.bookings.filter(b => b.date === iso && b.status !== 'Cancelled');
+        const hasPending = dayBookings.some(b => b.status === 'Verifying');
+        const isSelected = iso === adminSelectedDate;
+        const isToday = iso === today;
+
+        html += `
+          <button type="button" onclick="selectAdminDate('${iso}')" class="h-8 rounded-full text-[11px] font-bold transition relative flex items-center justify-center cursor-pointer ${
+            isSelected
+              ? 'bg-forest-800 text-cream-50 shadow-sm'
+              : dayBookings.length > 0
+              ? 'bg-sage-100 text-forest-950 hover:bg-forest-100'
+              : 'text-forest-900/75 hover:bg-cream-100'
+          } ${isToday && !isSelected ? 'ring-1 ring-forest-800' : ''}">
+            <span>${d}</span>
+            ${hasPending && !isSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-amberwarm-600 absolute -top-0.5 -right-0.5"></span>' : ''}
+          </button>
+        `;
+      }
+      document.getElementById('admin-cal-grid').innerHTML = html;
+
+      const selBookings = appState.bookings.filter(b => b.date === adminSelectedDate);
+      const confirmedSlots = selBookings.filter(b => b.status === 'Confirmed').reduce((s, b) => s + b.slots.length, 0);
+      const pendingSlots = selBookings.filter(b => b.status === 'Verifying').reduce((s, b) => s + b.slots.length, 0);
+      const cap = Math.max(1, appState.courts.filter(c => c.active).length * HOURS.length);
+      const bookedTotal = confirmedSlots + pendingSlots;
+      const pct = Math.min(100, Math.round((bookedTotal / cap) * 100));
+
+      document.getElementById('admin-cal-day-summary').innerHTML = `
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-extrabold text-forest-950">${formatDisplayDate(adminSelectedDate)}</span>
+          <span class="font-bold text-forest-800">${bookedTotal} / ${cap} slots</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full bg-cream-200 overflow-hidden">
+          <div class="h-full rounded-full bg-forest-800" style="width:${pct}%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] font-semibold text-forest-800/75">
+          <span>Confirmed: <strong class="text-sage-600">${confirmedSlots}</strong></span>
+          <span>Pending: <strong class="text-amberwarm-600">${pendingSlots}</strong></span>
+        </div>
+      `;
+    }
+
+    function setGraphRange(range) {
+      graphRange = range;
+      activeGraphPointIdx = null;
+      renderAdminGraph();
+    }
+
+    function selectGraphPoint(idx) {
+      activeGraphPointIdx = idx;
+      renderAdminGraph();
+    }
+
+    function renderAdminGraph() {
+      document.querySelectorAll('.grange-btn').forEach(btn => {
+        const active = btn.dataset.grange === graphRange;
+        btn.className = `grange-btn px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer ${
+          active ? 'bg-forest-800 text-cream-50 shadow-sm' : 'text-forest-900/70 hover:text-forest-950'
+        }`;
+      });
+
+      const subtitle = document.getElementById('admin-graph-subtitle');
+      const points = [];
+
+      if (graphRange === 'day') {
+        subtitle.textContent = `Hourly booked slots • ${formatDisplayDate(adminSelectedDate)}`;
+        const buckets = [
+          { label: '6–9A', hrs: [6, 7, 8] },
+          { label: '9–12P', hrs: [9, 10, 11] },
+          { label: '12–3P', hrs: [12, 13, 14] },
+          { label: '3–6P', hrs: [15, 16, 17] },
+          { label: '6–9P', hrs: [18, 19, 20] },
+          { label: '9–10P', hrs: [21] }
+        ];
+        const dayBooks = appState.bookings.filter(b => b.date === adminSelectedDate && b.status !== 'Cancelled');
+        buckets.forEach(bk => {
+          let conf = 0, pend = 0;
+          dayBooks.forEach(b => {
+            const count = b.slots.filter(s => bk.hrs.includes(s.hour)).length;
+            if (b.status === 'Confirmed') conf += count;
+            else if (b.status === 'Verifying') pend += count;
+          });
+          points.push({ label: bk.label, confirmed: conf, pending: pend, total: conf + pend });
+        });
+      } else if (graphRange === 'week') {
+        subtitle.textContent = `7-day performance ending ${formatDisplayDate(adminSelectedDate)}`;
+        for (let i = -6; i <= 0; i++) {
+          const iso = addDaysISO(adminSelectedDate, i);
+          const dt = parseLocalISO(iso);
+          const dayBooks = appState.bookings.filter(b => b.date === iso && b.status !== 'Cancelled');
+          const conf = dayBooks.filter(b => b.status === 'Confirmed').reduce((s, b) => s + b.slots.length, 0);
+          const pend = dayBooks.filter(b => b.status === 'Verifying').reduce((s, b) => s + b.slots.length, 0);
+          points.push({ label: `${SHORT_DAYS[dt.getDay()]} ${dt.getDate()}`, confirmed: conf, pending: pend, total: conf + pend });
+        }
+      } else {
+        const dt = parseLocalISO(adminSelectedDate);
+        const y = dt.getFullYear();
+        const m = dt.getMonth();
+        const monthPrefix = `${y}-${String(m + 1).padStart(2, '0')}`;
+        subtitle.textContent = `Weekly totals • ${MONTH_NAMES[m]} ${y}`;
+        const weeks = [
+          { label: 'Wk 1', start: 1, end: 7 },
+          { label: 'Wk 2', start: 8, end: 14 },
+          { label: 'Wk 3', start: 15, end: 21 },
+          { label: 'Wk 4', start: 22, end: 31 }
+        ];
+        const mBooks = appState.bookings.filter(b => b.date.startsWith(monthPrefix) && b.status !== 'Cancelled');
+        weeks.forEach(wk => {
+          let conf = 0, pend = 0;
+          mBooks.forEach(b => {
+            const dayNum = Number(b.date.split('-')[2]);
+            if (dayNum >= wk.start && dayNum <= wk.end) {
+              if (b.status === 'Confirmed') conf += b.slots.length;
+              else if (b.status === 'Verifying') pend += b.slots.length;
+            }
+          });
+          points.push({ label: wk.label, confirmed: conf, pending: pend, total: conf + pend });
+        });
+      }
+
+      const sumTotal = points.reduce((s, p) => s + p.total, 0);
+      document.getElementById('admin-graph-total-badge').textContent = `${sumTotal} booked slot${sumTotal === 1 ? '' : 's'}`;
+
+      if (activeGraphPointIdx === null || activeGraphPointIdx >= points.length) {
+        let bestIdx = points.length - 1;
+        let bestVal = -1;
+        points.forEach((p, idx) => {
+          if (p.total >= bestVal) { bestVal = p.total; bestIdx = idx; }
+        });
+        activeGraphPointIdx = bestIdx;
+      }
+
+      const maxVal = Math.max(4, ...points.map(p => Math.max(p.confirmed, p.pending, p.total)));
+      const W = 460, H = 200;
+      const padL = 28, padR = 16, padT = 24, padB = 30;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const stepX = points.length > 1 ? plotW / (points.length - 1) : 0;
+
+      const toX = (i) => padL + i * stepX;
+      const toY = (v) => padT + plotH - (v / maxVal) * plotH;
+
+      function smoothPath(vals) {
+        if (!vals.length) return '';
+        let d = `M ${toX(0)} ${toY(vals[0])}`;
+        for (let i = 0; i < vals.length - 1; i++) {
+          const x0 = toX(i), y0 = toY(vals[i]);
+          const x1 = toX(i + 1), y1 = toY(vals[i + 1]);
+          const cx = (x0 + x1) / 2;
+          d += ` C ${cx} ${y0}, ${cx} ${y1}, ${x1} ${y1}`;
+        }
+        return d;
+      }
+
+      const confVals = points.map(p => p.confirmed);
+      const pendVals = points.map(p => p.pending);
+      const confPath = smoothPath(confVals);
+      const pendPath = smoothPath(pendVals);
+      const confArea = `${confPath} L ${toX(points.length - 1)} ${padT + plotH} L ${toX(0)} ${padT + plotH} Z`;
+
+      const hi = points[activeGraphPointIdx];
+      const hiX = toX(activeGraphPointIdx);
+      const hiPctX = Math.min(78, Math.max(18, (hiX / W) * 100));
+
+      const yTicks = [0, Math.round(maxVal / 2), maxVal];
+
+      document.getElementById('admin-graph-container').innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="confFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#084734" stop-opacity="0.22"/>
+              <stop offset="100%" stop-color="#084734" stop-opacity="0.01"/>
+            </linearGradient>
+            <pattern id="diagBand" width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+              <line x1="0" y1="0" x2="0" y2="6" stroke="#084734" stroke-opacity="0.06" stroke-width="2"/>
+            </pattern>
+          </defs>
+
+          <rect x="${padL + plotW * 0.22}" y="${padT}" width="${plotW * 0.56}" height="${plotH}" fill="url(#diagBand)" rx="8"/>
+
+          ${yTicks.map(v => `
+            <line x1="${padL}" y1="${toY(v)}" x2="${W - padR}" y2="${toY(v)}" stroke="#084734" stroke-opacity="0.08" stroke-dasharray="3 3"/>
+            <text x="${padL - 8}" y="${toY(v) + 3}" text-anchor="end" font-size="9" fill="#063829" opacity="0.5" font-weight="600">${v}</text>
+          `).join('')}
+
+          <path d="${confArea}" fill="url(#confFill)"/>
+          <path d="${pendPath}" fill="none" stroke="#B57409" stroke-width="2" stroke-dasharray="4 3" stroke-linecap="round"/>
+          <path d="${confPath}" fill="none" stroke="#084734" stroke-width="2.6" stroke-linecap="round"/>
+
+          <line x1="${hiX}" y1="${padT}" x2="${hiX}" y2="${padT + plotH}" stroke="#084734" stroke-opacity="0.28" stroke-width="1.5"/>
+
+          ${points.map((p, i) => `
+            <g onclick="selectGraphPoint(${i})" class="cursor-pointer">
+              <circle cx="${toX(i)}" cy="${toY(p.confirmed)}" r="${i === activeGraphPointIdx ? 5.5 : 3.5}" fill="${i === activeGraphPointIdx ? '#084734' : '#FAF5EC'}" stroke="#084734" stroke-width="2"/>
+              <circle cx="${toX(i)}" cy="${toY(p.confirmed)}" r="14" fill="transparent"/>
+              <text x="${toX(i)}" y="${H - 8}" text-anchor="middle" font-size="9.5" fill="#063829" opacity="${i === activeGraphPointIdx ? '1' : '0.55'}" font-weight="${i === activeGraphPointIdx ? '800' : '600'}">${escapeHtml(p.label)}</text>
+            </g>
+          `).join('')}
+        </svg>
+
+        <div class="pointer-events-none absolute top-1 bg-white/95 border border-forest-800/12 rounded-2xl px-3 py-2 shadow-card transition-all" style="left:${hiPctX}%; transform:translateX(-50%);">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-forest-800/60">${escapeHtml(hi.label)}</p>
+          <p class="font-display font-extrabold text-sm text-forest-950 leading-tight">${hi.confirmed} Confirmed <span class="text-amberwarm-600 font-sans text-[11px]">• ${hi.pending} Pend</span></p>
+        </div>
+      `;
+    }
+
+    function renderAdminRevenueSplit() {
+      const confirmed = appState.bookings.filter(b => b.status === 'Confirmed');
+      const totalRev = confirmed.reduce((s, b) => s + b.total, 0);
+      document.getElementById('admin-total-revenue-big').textContent = `₱${totalRev.toLocaleString()}`;
+      document.getElementById('admin-month-summary-line').textContent = `${confirmed.length} confirmed bookings across ${appState.courts.length} court${appState.courts.length === 1 ? '' : 's'}`;
+
+      const courtTotals = appState.courts.map(c => {
+        const rev = confirmed.reduce((sum, b) => {
+          return sum + b.slots.filter(s => s.courtId === c.id).reduce((s2, x) => s2 + x.rate, 0);
+        }, 0);
+        return { court: c, rev };
+      });
+      const maxRev = Math.max(150, ...courtTotals.map(x => x.rev));
+
+      document.getElementById('admin-court-revenue-bars').innerHTML = courtTotals.map(({ court, rev }) => {
+        const pct = Math.round((rev / maxRev) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="font-bold text-forest-950">${escapeHtml(court.name)} <span class="font-normal text-forest-800/60">(₱${court.rate}/hr)</span></span>
+              <span class="font-extrabold text-forest-800">₱${rev.toLocaleString()}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-cream-200 overflow-hidden">
+              <div class="h-full rounded-full bg-forest-800" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // ADMIN: FULL BOOKINGS LOG & RECEIPT INSPECTOR
+    // =========================================================================
+    function setAdminLogFilter(filter) {
+      adminLogFilter = filter;
+      renderAdminLog();
+    }
+
+    function renderAdminLog() {
+      document.querySelectorAll('.alog-btn').forEach(btn => {
+        const active = btn.dataset.alog === adminLogFilter;
+        btn.className = `alog-btn px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+          active ? 'bg-forest-800 text-cream-50' : 'bg-cream-100 text-forest-900/75 hover:bg-cream-200'
+        }`;
+      });
+
+      const q = (document.getElementById('admin-log-search')?.value || '').toLowerCase();
+      const filtered = appState.bookings.filter(b => {
+        if (adminLogFilter === 'Walk-In' && !b.isWalkIn) return false;
+        if (adminLogFilter !== 'all' && adminLogFilter !== 'Walk-In' && b.status !== adminLogFilter) return false;
+        if (q && !`${b.id} ${b.playerName} ${b.phone}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      const list = document.getElementById('admin-log-list');
+      if (!filtered.length) {
+        list.innerHTML = `<div class="bg-white border border-forest-800/10 rounded-3xl p-8 text-center text-xs font-semibold text-forest-800/60">No matching bookings found.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(b => {
+        const badge =
+          b.status === 'Confirmed' ? 'bg-sage-100 text-sage-600' :
+          b.status === 'Verifying' ? 'bg-amberwarm-100 text-amberwarm-600' :
+          'bg-clay-100 text-clay-600';
+        const safeId = escapeHtml(b.id).replace(/'/g, '&#39;');
+
+        return `
+          <div class="bg-white border border-forest-800/10 rounded-3xl p-4 shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono font-extrabold text-xs text-forest-950">${escapeHtml(b.id)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold ${badge}">${escapeHtml(b.status)}</span>
+                ${b.isWalkIn ? '<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-cream-200 text-forest-900">Walk-In</span>' : ''}
+                <span class="text-xs font-semibold text-forest-800/65">• ${formatDisplayDate(b.date)}</span>
+              </div>
+              <p class="text-sm font-extrabold text-forest-950">${escapeHtml(b.playerName)} <span class="text-xs font-normal text-forest-800/65">(${escapeHtml(b.phone)})</span></p>
+              <p class="text-xs font-medium text-forest-800/80">${b.slots.map(s => `${escapeHtml(s.courtName)}: ${formatHourRange(s.hour)}`).join(' | ')}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-display font-extrabold text-lg text-forest-950 mr-2">₱${b.total}</span>
+              <button type="button" onclick="openInspectorModal('${safeId}')" class="px-3 py-1.5 rounded-xl bg-cream-100 hover:bg-cream-200 text-xs font-extrabold text-forest-950 cursor-pointer">Receipt</button>
+              ${b.status !== 'Confirmed' ? `<button type="button" onclick="approveBooking('${safeId}')" class="px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-extrabold cursor-pointer">Approve</button>` : ''}
+              ${b.status !== 'Cancelled' ? `<button type="button" onclick="rejectBooking('${safeId}')" class="px-3 py-1.5 rounded-xl bg-clay-100 hover:bg-clay-500 hover:text-white text-clay-600 text-xs font-extrabold transition cursor-pointer">Cancel</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openInspectorModal(id) {
+      const b = appState.bookings.find(x => x.id === id);
+      if (!b) return;
+      const safeId = escapeHtml(b.id).replace(/'/g, '&#39;');
+
+      document.getElementById('ins-ref').textContent = `${b.id} • ${b.paymentMethod}`;
+      document.getElementById('ins-player').textContent = `${b.playerName} (₱${b.total})`;
+      document.getElementById('ins-phone').textContent = `${b.phone} • Submitted ${b.createdAt}`;
+
+      const box = document.getElementById('ins-receipt-box');
+      if (b.receiptData) {
+        box.innerHTML = `<img src="${b.receiptData}" alt="Customer payment receipt" class="max-h-72 mx-auto rounded-xl border border-forest-800/10" />`;
+      } else {
+        box.innerHTML = `<div class="py-6 text-xs font-bold text-forest-800/60">${b.isWalkIn ? 'Walk-In Front Desk Payment (No screenshot required)' : 'No image receipt attached'}</div>`;
+      }
+
+      document.getElementById('ins-details').innerHTML = `
+        <p><strong>Date:</strong> ${formatDisplayDate(b.date)}</p>
+        <p><strong>Slots:</strong> ${b.slots.map(s => `${escapeHtml(s.courtName)} (${formatHourRange(s.hour)})`).join(', ')}</p>
+        <p><strong>Notes:</strong> ${escapeHtml(b.notes || 'None')}</p>
+        <p><strong>Status:</strong> ${escapeHtml(b.status)}</p>
+      `;
+
+      document.getElementById('ins-actions').innerHTML = `
+        <button type="button" onclick="rejectBooking('${safeId}')" class="py-2.5 rounded-xl bg-clay-100 hover:bg-clay-500 hover:text-white text-clay-600 text-xs font-extrabold transition cursor-pointer">Reject / Cancel</button>
+        <button type="button" onclick="approveBooking('${safeId}')" class="py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-cream-50 text-xs font-extrabold transition cursor-pointer">Approve Payment</button>
+      `;
+
+      setVisible('inspector-modal', true);
+    }
+
+    function closeInspectorModal() {
+      setVisible('inspector-modal', false);
+    }
+
+    function approveBooking(id) {
+      const b = appState.bookings.find(x => x.id === id);
+      if (!b) return;
+      b.status = 'Confirmed';
+      saveState();
+      closeInspectorModal();
+      refreshActiveViews();
+      showToast(`Booking ${id} approved and confirmed.`);
+    }
+
+    function rejectBooking(id) {
+      const b = appState.bookings.find(x => x.id === id);
+      if (!b) return;
+      b.status = 'Cancelled';
+      saveState();
+      closeInspectorModal();
+      refreshActiveViews();
+      showToast(`Booking ${id} cancelled — slots released.`);
+    }
+
+    // =========================================================================
+    // ADMIN: SETUP (SECURITY, PAYMENT, COURTS, SLOT BLOCKER)
+    // =========================================================================
+    function renderAdminSetup() {
+      document.getElementById('set-admin-email').value = appState.adminEmail || 'admin@jrcc.com';
+      document.getElementById('set-pw-cur').value = '';
+      document.getElementById('set-pw-new').value = '';
+      document.getElementById('set-pw-conf').value = '';
+      document.getElementById('set-pw-feedback').classList.add('hidden');
+
+      document.getElementById('set-sysfee').value = appState.settings.systemFee;
+      document.getElementById('set-gcash').value = appState.settings.gcashNumber;
+      document.getElementById('set-maya').value = appState.settings.mayaNumber;
+
+      document.getElementById('admin-courts-list').innerHTML = appState.courts.map(c => {
+        const safeId = escapeHtml(c.id).replace(/'/g, '&#39;');
+        return `
+          <div class="bg-cream-50 border border-forest-800/10 rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-display font-bold text-base text-forest-950">${escapeHtml(c.name)}</span>
+              <label class="inline-flex items-center gap-2 text-xs font-extrabold cursor-pointer">
+                <input type="checkbox" ${c.active ? 'checked' : ''} onchange="updateCourt('${safeId}', 'active', this.checked)" class="accent-forest-800" />
+                <span class="${c.active ? 'text-sage-600' : 'text-clay-600'}">${c.active ? 'Active' : 'Closed'}</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="block text-forest-800/65 font-semibold mb-1">Type</label>
+                <input type="text" value="${escapeHtml(c.type)}" onchange="updateCourt('${safeId}', 'type', this.value)" class="w-full bg-white border border-forest-800/15 rounded-xl px-2.5 py-1.5 font-semibold text-forest-950" />
+              </div>
+              <div>
+                <label class="block text-forest-800/65 font-semibold mb-1">Rate (₱/hr)</label>
+                <input type="number" min="0" step="10" value="${c.rate}" onchange="updateCourt('${safeId}', 'rate', Number(this.value))" class="w-full bg-white border border-forest-800/15 rounded-xl px-2.5 py-1.5 font-bold text-forest-950" />
+              </div>
+            </div>
+            ${appState.courts.length > 1 ? `
+              <div class="flex justify-end">
+                <button type="button" onclick="removeCourt('${safeId}')" class="text-[11px] font-bold text-clay-600 hover:underline cursor-pointer">Remove Court</button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('blk-date').value = getTodayISO();
+      document.getElementById('blk-court').innerHTML = appState.courts.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+      document.getElementById('blk-hour').innerHTML = HOURS.map(h => `<option value="${h}">${formatHourRange(h)}</option>`).join('');
+
+      document.getElementById('admin-blocked-chips').innerHTML = appState.blockedSlots.length
+        ? appState.blockedSlots.map(b => {
+            const c = appState.courts.find(x => x.id === b.courtId);
+            const safeId = escapeHtml(b.id).replace(/'/g, '&#39;');
+            return `
+              <span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-cream-100 border border-forest-800/12 text-xs font-bold text-forest-950">
+                <span>${formatDisplayDate(b.date)} • ${escapeHtml(c ? c.name : b.courtId)} • ${formatHourRange(b.hour)} (${escapeHtml(b.reason)})</span>
+                <button type="button" onclick="removeBlockedSlot('${safeId}')" class="text-clay-600 font-extrabold cursor-pointer">&times;</button>
+              </span>
+            `;
+          }).join('')
+        : `<span class="text-xs text-forest-800/55">No blocked slots currently.</span>`;
+    }
+
+    function saveAdminSecurity() {
+      const email = document.getElementById('set-admin-email').value.trim();
+      const cur = document.getElementById('set-pw-cur').value;
+      const next = document.getElementById('set-pw-new').value;
+      const conf = document.getElementById('set-pw-conf').value;
+      const fb = document.getElementById('set-pw-feedback');
+
+      fb.classList.remove('hidden', 'text-clay-600', 'text-sage-600');
+
+      if (!email || !email.includes('@')) {
+        fb.textContent = 'Please enter a valid admin email address.';
+        fb.classList.add('text-clay-600');
+        return;
+      }
+
+      if (cur || next || conf) {
+        if (cur !== (appState.adminPassword || 'jrcc2026')) {
+          fb.textContent = 'Current password is incorrect.';
+          fb.classList.add('text-clay-600');
+          return;
+        }
+        if (next.length < 4) {
+          fb.textContent = 'New password must be at least 4 characters.';
+          fb.classList.add('text-clay-600');
+          return;
+        }
+        if (next !== conf) {
+          fb.textContent = 'New password and confirmation do not match.';
+          fb.classList.add('text-clay-600');
+          return;
+        }
+        appState.adminPassword = next;
+      }
+
+      appState.adminEmail = email;
+      saveState();
+      fb.textContent = 'Security settings updated successfully.';
+      fb.classList.add('text-sage-600');
+      document.getElementById('set-pw-cur').value = '';
+      document.getElementById('set-pw-new').value = '';
+      document.getElementById('set-pw-conf').value = '';
+      showToast('Admin credentials saved.');
+    }
+
+    function savePaymentSettings() {
+      appState.settings.systemFee = Math.max(0, Number(document.getElementById('set-sysfee').value) || 0);
+      appState.settings.gcashNumber = document.getElementById('set-gcash').value.trim();
+      appState.settings.mayaNumber = document.getElementById('set-maya').value.trim();
+      saveState();
+      showToast('Payment settings updated.');
+    }
+
+    function updateCourt(courtId, field, value) {
+      const c = appState.courts.find(x => x.id === courtId);
+      if (!c) return;
+      c[field] = value;
+      saveState();
+      refreshActiveViews();
+      showToast(`${c.name} updated.`);
+    }
+
+    function addCourt() {
+      const nextNum = appState.courts.length + 1;
+      appState.courts.push({
+        id: 'c' + Date.now(),
+        name: `Court #${nextNum}`,
+        type: 'Indoor Pro Cushion',
+        rate: 150,
+        active: true
+      });
+      saveState();
+      renderAdminSetup();
+      showToast(`Court #${nextNum} added at ₱150/hr.`);
+    }
+
+    function removeCourt(courtId) {
+      if (appState.courts.length <= 1) return;
+      appState.courts = appState.courts.filter(c => c.id !== courtId);
+      selectedSlots = selectedSlots.filter(s => s.courtId !== courtId);
+      saveState();
+      renderAdminSetup();
+      showToast('Court removed.');
+    }
+
+    function addBlockedSlot() {
+      const date = document.getElementById('blk-date').value;
+      const courtId = document.getElementById('blk-court').value;
+      const hour = Number(document.getElementById('blk-hour').value);
+      const reason = document.getElementById('blk-reason').value.trim() || 'Maintenance';
+      if (!date) return;
+
+      appState.blockedSlots.push({ id: 'blk-' + Date.now(), date, courtId, hour, reason });
+      document.getElementById('blk-reason').value = '';
+      saveState();
+      renderAdminSetup();
+      showToast('Time slot blocked.');
+    }
+
+    function removeBlockedSlot(blockId) {
+      appState.blockedSlots = appState.blockedSlots.filter(b => b.id !== blockId);
+      saveState();
+      renderAdminSetup();
+      showToast('Block removed.');
+    }
+
+    // =========================================================================
+    // ADMIN WALK-IN, RESET DEMO & VENUE MODALS
+    // =========================================================================
+    function openWalkInModal() {
+      document.getElementById('wi-name').value = '';
+      document.getElementById('wi-date').value = getTodayISO();
+      document.getElementById('wi-court').innerHTML = appState.courts.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (₱${c.rate})</option>`).join('');
+      document.getElementById('wi-hour').innerHTML = HOURS.map(h => `<option value="${h}">${formatHourRange(h)}</option>`).join('');
+      document.getElementById('wi-err').classList.add('hidden');
+      setVisible('walkin-modal', true);
+    }
+
+    function closeWalkInModal() {
+      setVisible('walkin-modal', false);
+    }
+
+    function saveWalkIn() {
+      const name = document.getElementById('wi-name').value.trim();
+      const date = document.getElementById('wi-date').value;
+      const courtId = document.getElementById('wi-court').value;
+      const hour = Number(document.getElementById('wi-hour').value);
+      const method = document.getElementById('wi-method').value;
+      const err = document.getElementById('wi-err');
+
+      if (!name || !date) {
+        err.textContent = 'Please enter player name and date.';
+        err.classList.remove('hidden');
+        return;
+      }
+
+      const st = getSlotStatus(date, courtId, hour);
+      if (st.status !== 'Available') {
+        err.textContent = `That slot is currently ${st.label}. Choose another court or hour.`;
+        err.classList.remove('hidden');
+        return;
+      }
+
+      const court = appState.courts.find(c => c.id === courtId);
+      const rate = court ? court.rate : 150;
+      const refId = 'WALK-' + Math.floor(200 + Math.random() * 799);
+
+      appState.bookings.unshift({
+        id: refId,
+        playerName: name,
+        phone: 'Front Desk',
+        notes: 'Walk-in reservation',
+        date,
+        slots: [{ courtId, courtName: court ? court.name : 'Court #1', hour, rate }],
+        subtotal: rate,
+        systemFee: 0,
+        total: rate,
+        paymentMethod: method,
+        status: 'Confirmed',
+        isWalkIn: true,
+        receiptData: null,
+        createdAt: 'Walk-In'
+      });
+
+      saveState();
+      closeWalkInModal();
+      refreshActiveViews();
+      showToast(`Walk-in ${refId} confirmed for ${name}.`);
+    }
+
+    function openResetConfirmModal() {
+      setVisible('reset-confirm-modal', true);
+    }
+
+    function closeResetConfirmModal() {
+      setVisible('reset-confirm-modal', false);
+    }
+
+    function confirmResetDemoData() {
+      const keepEmail = appState.adminEmail;
+      const keepUser = appState.adminUsername;
+      const keepPw = appState.adminPassword;
+      appState = getDefaultState();
+      appState.adminEmail = keepEmail;
+      appState.adminUsername = keepUser;
+      appState.adminPassword = keepPw;
+      myBookingIds = [];
+      selectedSlots = [];
+      saveState();
+      closeResetConfirmModal();
+      refreshActiveViews();
+      showToast('Demo data restored (Admin credentials preserved).');
+    }
+
+    function openVenueModal() {
+      setVisible('venue-modal', true);
+    }
+
+    function closeVenueModal() {
+      setVisible('venue-modal', false);
+    }
+
+    function refreshActiveViews() {
+      updateAllBadges();
+      renderLobbyAndLoginStats();
+      if (currentPhase === 'customer') {
+        if (customerTab === 'book') renderScheduler();
+        else renderCustomerBookings();
+      } else if (currentPhase === 'admin') {
+        if (adminTab === 'overview') renderAdminOverview();
+        else if (adminTab === 'bookings') renderAdminLog();
+        else if (adminTab === 'setup') renderAdminSetup();
+      }
+    }
+
+    // Responsive Resize Listener (Flexible Phone / Tablet / Laptop Detection)
+    let _resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(_resizeTimer);
+      _resizeTimer = setTimeout(() => {
+        detectDevice();
+        if (currentPhase === 'customer' && customerTab === 'book') {
+          renderScheduler();
+        }
+      }, 120);
+    });
+
+    // Close active overlays cleanly on Escape key
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAllModals();
+    });
+
+    // Boot Application
+    function bootApp() {
+      detectDevice();
+      updateAllBadges();
+      renderLobbyAndLoginStats();
+      showPhase('lobby');
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+      bootApp();
+    }
+  </script>
+</body>
+</html>

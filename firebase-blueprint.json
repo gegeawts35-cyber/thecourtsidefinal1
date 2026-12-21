@@ -1,0 +1,324 @@
+{
+  "entities": {
+    "Court": {
+      "title": "Court",
+      "description": "A bookable pickleball court at JRCC Courtside.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the court (e.g. Court #1)."
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Surface or court type description."
+        },
+        "rate": {
+          "type": "number",
+          "description": "Hourly rate in PHP."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the court is currently open for bookings."
+        },
+        "sortOrder": {
+          "type": "number",
+          "description": "Display order integer."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["name", "type", "rate", "active", "sortOrder", "updatedAt"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Public booking payment accounts and system fee settings.",
+      "type": "object",
+      "properties": {
+        "systemFee": {
+          "type": "number",
+          "description": "Flat system usage fee in PHP per online booking."
+        },
+        "gcashNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Official GCash mobile number."
+        },
+        "mayaNumber": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Official Maya mobile number."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": ["systemFee", "gcashNumber", "mayaNumber", "updatedAt"]
+    },
+    "BlockedSlot": {
+      "title": "BlockedSlot",
+      "description": "Admin-blocked date/court/hour for maintenance or events.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10,
+          "description": "Local date ISO string YYYY-MM-DD."
+        },
+        "courtId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Reference to court document ID."
+        },
+        "hour": {
+          "type": "number",
+          "description": "Start hour integer between 6 and 21."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Reason the slot is blocked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        }
+      },
+      "required": ["date", "courtId", "hour", "reason", "createdAt"]
+    },
+    "SlotAvailability": {
+      "title": "SlotAvailability",
+      "description": "Non-PII public lock record preventing double-booking and powering live court status.",
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10,
+          "description": "Date ISO string YYYY-MM-DD."
+        },
+        "courtId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Court document ID."
+        },
+        "courtName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Court display name."
+        },
+        "hour": {
+          "type": "number",
+          "description": "Start hour integer between 6 and 21."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Verifying", "Confirmed"],
+          "description": "Public lock status without player PII."
+        },
+        "bookingId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Associated booking document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "UID of the user who initiated the booking."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["date", "courtId", "courtName", "hour", "status", "bookingId", "userId", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Private reservation record containing player contact details and compressed payment receipt.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID of the customer (or admin for walk-ins)."
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Player full name."
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 32,
+          "description": "Formatted PH mobile number or Front Desk."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Customer Google email address."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional booking notes."
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "minLength": 10,
+          "maxLength": 10,
+          "description": "Reservation date YYYY-MM-DD."
+        },
+        "slots": {
+          "type": "array",
+          "description": "Bounded array (1..16) of booked court/hour entries."
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Court rental subtotal in PHP."
+        },
+        "systemFee": {
+          "type": "number",
+          "description": "System fee in PHP."
+        },
+        "total": {
+          "type": "number",
+          "description": "Total amount due in PHP."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "GCash, Maya, or front-desk method."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Verifying", "Confirmed", "Cancelled"],
+          "description": "Reservation approval state."
+        },
+        "isWalkIn": {
+          "type": "boolean",
+          "description": "True if created directly by Admin at front desk."
+        },
+        "receiptData": {
+          "type": "string",
+          "maxLength": 220000,
+          "description": "Compressed image data URL for payment receipt, empty string for walk-ins."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "playerName",
+        "phone",
+        "email",
+        "notes",
+        "date",
+        "slots",
+        "subtotal",
+        "systemFee",
+        "total",
+        "paymentMethod",
+        "status",
+        "isWalkIn",
+        "receiptData",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Allowlisted owner/staff account granted admin dashboard permissions.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified Google email address of the admin."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "staff"],
+          "description": "Admin role tier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when added."
+        }
+      },
+      "required": ["email", "name", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/courts/{courtId}": {
+      "schema": { "$ref": "#/entities/Court" },
+      "description": "Bookable pickleball courts (public read, admin write)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/Settings" },
+      "description": "System fee and official payment numbers (public read, admin write)."
+    },
+    "/blockedSlots/{blockId}": {
+      "schema": { "$ref": "#/entities/BlockedSlot" },
+      "description": "Maintenance and event slot blocks (public read, admin write)."
+    },
+    "/slotAvailability/{slotKey}": {
+      "schema": { "$ref": "#/entities/SlotAvailability" },
+      "description": "Public non-PII slot lock documents preventing double-booking."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Private customer bookings with PII and compressed receipts (owner or admin only)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Admin RBAC allowlist documents (admin read/write only)."
+    }
+  }
+}

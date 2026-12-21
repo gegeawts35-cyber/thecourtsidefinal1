@@ -1,0 +1,6 @@
+{
+  "name": "JRCC Courtside",
+  "description": "Live pickleball court reservations, read-only court availability status, mobile-optimized booking scheduler, and owner admin dashboard powered by Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

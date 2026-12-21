@@ -1,0 +1,237 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateIso(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidHour(val) {
+      return val is int && val >= 6 && val <= 21;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'gegeawts35@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidCourt(data) {
+      return data.keys().hasAll(['name', 'type', 'rate', 'active', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'type', 'rate', 'active', 'sortOrder', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.type is string && data.type.size() >= 1 && data.type.size() <= 80
+        && data.rate is number && data.rate >= 0 && data.rate <= 50000
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll(['systemFee', 'gcashNumber', 'mayaNumber', 'updatedAt'])
+        && data.keys().hasOnly(['systemFee', 'gcashNumber', 'mayaNumber', 'updatedAt'])
+        && data.systemFee is number && data.systemFee >= 0 && data.systemFee <= 10000
+        && data.gcashNumber is string && data.gcashNumber.size() >= 4 && data.gcashNumber.size() <= 32
+        && data.mayaNumber is string && data.mayaNumber.size() >= 4 && data.mayaNumber.size() <= 32
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockedSlot(data) {
+      return data.keys().hasAll(['date', 'courtId', 'hour', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['date', 'courtId', 'hour', 'reason', 'createdAt'])
+        && isValidDateIso(data.date)
+        && isValidId(data.courtId) && data.courtId.size() <= 64
+        && isValidHour(data.hour)
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSlotAvailability(data) {
+      return data.keys().hasAll(['date', 'courtId', 'courtName', 'hour', 'status', 'bookingId', 'userId', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'courtId', 'courtName', 'hour', 'status', 'bookingId', 'userId', 'updatedAt'])
+        && isValidDateIso(data.date)
+        && isValidId(data.courtId) && data.courtId.size() <= 64
+        && data.courtName is string && data.courtName.size() >= 1 && data.courtName.size() <= 60
+        && isValidHour(data.hour)
+        && (data.status == 'Verifying' || data.status == 'Confirmed')
+        && isValidId(data.bookingId) && data.bookingId.size() <= 64
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSlotEntry(slot) {
+      return slot is map
+        && slot.keys().hasAll(['courtId', 'courtName', 'hour', 'rate'])
+        && slot.keys().hasOnly(['courtId', 'courtName', 'hour', 'rate'])
+        && isValidId(slot.courtId) && slot.courtId.size() <= 64
+        && slot.courtName is string && slot.courtName.size() >= 1 && slot.courtName.size() <= 60
+        && isValidHour(slot.hour)
+        && slot.rate is number && slot.rate >= 0 && slot.rate <= 50000;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'userId', 'playerName', 'phone', 'email', 'notes', 'date', 'slots',
+          'subtotal', 'systemFee', 'total', 'paymentMethod', 'status',
+          'isWalkIn', 'receiptData', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'playerName', 'phone', 'email', 'notes', 'date', 'slots',
+          'subtotal', 'systemFee', 'total', 'paymentMethod', 'status',
+          'isWalkIn', 'receiptData', 'createdAt', 'updatedAt'
+        ])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 100
+        && data.phone is string && data.phone.size() >= 4 && data.phone.size() <= 32
+        && data.email is string && data.email.size() <= 120
+        && data.notes is string && data.notes.size() <= 300
+        && isValidDateIso(data.date)
+        && data.slots is list && data.slots.size() >= 1 && data.slots.size() <= 16
+        && isValidSlotEntry(data.slots[0])
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.systemFee is number && data.systemFee >= 0 && data.systemFee <= 10000
+        && data.total is number && data.total == data.subtotal + data.systemFee
+        && data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 40
+        && (data.status == 'Verifying' || data.status == 'Confirmed' || data.status == 'Cancelled')
+        && data.isWalkIn is bool
+        && data.receiptData is string && data.receiptData.size() <= 220000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'name', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (data.role == 'owner' || data.role == 'staff')
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- Public Courts ----------
+    match /courts/{courtId} {
+      allow get: if isValidId(courtId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(courtId) && isValidCourt(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(courtId) && isValidCourt(incoming()) && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'type', 'rate', 'active', 'sortOrder', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(courtId);
+    }
+
+    // ---------- Public Payment & Fee Settings ----------
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isAdmin() && settingId == 'general' && isValidSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && settingId == 'general' && isValidSettings(incoming()) && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['systemFee', 'gcashNumber', 'mayaNumber', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- Blocked Time Slots ----------
+    match /blockedSlots/{blockId} {
+      allow get: if isValidId(blockId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(blockId) && isValidBlockedSlot(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/courts/$(incoming().courtId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(blockId);
+    }
+
+    // ---------- Public Non-PII Slot Availability Locks ----------
+    match /slotAvailability/{slotKey} {
+      allow get: if isValidId(slotKey);
+      allow list: if true;
+      allow create: if isVerifiedUser()
+        && isValidId(slotKey)
+        && isValidSlotAvailability(incoming())
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/courts/$(incoming().courtId))
+        && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && (
+          (isAdmin() && incoming().userId == request.auth.uid && (incoming().status == 'Confirmed' || incoming().status == 'Verifying')) ||
+          (incoming().userId == request.auth.uid
+            && incoming().status == 'Verifying'
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.userId == request.auth.uid)
+        );
+      allow update: if isAdmin()
+        && isValidId(slotKey)
+        && isValidSlotAvailability(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().userId == existing().userId
+        && incoming().bookingId == existing().bookingId
+        && incoming().date == existing().date
+        && incoming().courtId == existing().courtId
+        && incoming().hour == existing().hour
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(slotKey);
+    }
+
+    // ---------- Private Bookings (Owner & Admin Only) ----------
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/courts/$(incoming().slots[0].courtId))
+        && (
+          (isAdmin() && incoming().isWalkIn == true && incoming().status == 'Confirmed') ||
+          (isAdmin() && incoming().isWalkIn == false && (incoming().status == 'Verifying' || incoming().status == 'Confirmed')) ||
+          (incoming().isWalkIn == false
+            && incoming().status == 'Verifying'
+            && incoming().receiptData.size() > 20
+            && incoming().receiptData.matches('^data:image/.*'))
+        );
+      allow update: if isAdmin()
+        && isValidId(bookingId)
+        && isValidBooking(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- Admin RBAC Allowlist ----------
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (adminId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role']);
+      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+  }
+}
