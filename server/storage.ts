@@ -21,7 +21,7 @@ export const OWNER_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim().toL
 export const OWNER_PASSWORD = process.env.ADMIN_PASSWORD || 'jrcc2026';
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-export const VALID_HOURS = new Set([6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+export const VALID_HOURS = new Set([16, 17, 18, 19, 20, 21, 22]);
 export const MAX_SLOTS = 16;
 export const RECEIPT_MAX_LEN = 250000;
 export const QR_IMAGE_MAX_LEN = 320000;

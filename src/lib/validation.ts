@@ -87,8 +87,9 @@ export function formatDisplayDate(iso: string): string {
 }
 
 export function formatShortHour(h: number): string {
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const normalized = ((h % 24) + 24) % 24;
+  const suffix = normalized >= 12 ? 'PM' : 'AM';
+  const h12 = normalized % 12 === 0 ? 12 : normalized % 12;
   return `${h12} ${suffix}`;
 }
 

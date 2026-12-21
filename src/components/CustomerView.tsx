@@ -206,9 +206,8 @@ export function CustomerView({
     : `88px repeat(${colCount}, minmax(180px, 1fr))`;
 
   const filteredHours = HOURS.filter((h) => {
-    if (timeFilter === 'morning') return h >= 6 && h < 12;
-    if (timeFilter === 'afternoon') return h >= 12 && h < 17;
-    if (timeFilter === 'evening') return h >= 17 && h <= 21;
+    if (timeFilter === 'afternoon') return h >= 16 && h < 18;
+    if (timeFilter === 'evening') return h >= 18 && h <= 22;
     return true;
   });
 
@@ -409,10 +408,9 @@ export function CustomerView({
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 max-w-full">
                   {(
                     [
-                      ['all', 'All Day'],
-                      ['morning', 'Morning (6AM–12PM)'],
-                      ['afternoon', 'Afternoon (12PM–5PM)'],
-                      ['evening', 'Evening (5PM–10PM)'],
+                      ['all', 'All Hours (4PM–11PM)'],
+                      ['afternoon', 'Afternoon (4PM–6PM)'],
+                      ['evening', 'Evening (6PM–11PM)'],
                     ] as Array<[TimeFilter, string]>
                   ).map(([key, label]) => (
                     <button

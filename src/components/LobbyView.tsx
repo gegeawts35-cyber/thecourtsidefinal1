@@ -188,7 +188,7 @@ export function LobbyView({
                 </p>
                 <p className="text-[10.5px] sm:text-[11px] font-semibold text-forest-800/65 mt-1.5 leading-tight truncate">
                   <span className="sm:hidden">Courts</span>
-                  <span className="hidden sm:inline">Indoor Courts</span>
+                  <span className="hidden sm:inline">Outdoor Courts</span>
                 </p>
               </div>
               <div className="glass-card rounded-xl sm:rounded-2xl p-2.5 sm:p-3.5 lg:p-4 flex flex-col justify-center min-w-0">
@@ -299,7 +299,7 @@ export function LobbyView({
                     const nextHourText = !court.active
                       ? 'Maintenance'
                       : remainingPool.length === 0
-                        ? 'Opens 6 AM'
+                        ? 'Opens 4 PM'
                         : hrsLeft > 0
                           ? `Next: ${formatShortHour(openHours[0])}`
                           : 'Fully booked';
