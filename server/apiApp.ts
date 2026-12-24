@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import express, {
   type Express,
   type NextFunction,
@@ -25,15 +26,17 @@ import {
   deleteAdminSession,
   deleteBookingReceipts,
   formatPHMobile,
-  getAdminSession,
-  getBookingReceipt,
   getStorageMode,
   getSyncVersion,
   hashPassword,
   isLoginRateLimited,
   isValidISODate,
+  loadAdminAuthContext,
+  loadAdminOverviewStore,
   loadAdminsOnly,
+  loadBookingReceiptFast,
   loadCustomerPortalStore,
+  loadPaymentQrCodes,
   loadPublicVenueStore,
   loadStore,
   normalizeName,
@@ -412,10 +415,33 @@ export function createApiApp(): Express {
   app.use(express.json({ limit: '1.5mb' }));
 
   // Never allow Vercel Edge or browser proxies to cache dynamic API responses
-  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
+
+    // Compress JSON responses >= 1KB when running directly in Node (Vercel handles compression at the edge)
+    const acceptEncoding = String(req.headers['accept-encoding'] || '');
+    if (process.env.VERCEL !== '1' && /\bgzip\b/i.test(acceptEncoding)) {
+      const originalJson = res.json.bind(res);
+      res.json = ((body: unknown) => {
+        const serialized = JSON.stringify(body);
+        if (Buffer.byteLength(serialized, 'utf8') < 1024) {
+          return originalJson(body);
+        }
+        try {
+          const compressed = zlib.gzipSync(serialized, { level: zlib.constants.Z_BEST_SPEED });
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.setHeader('Content-Length', String(compressed.length));
+          return res.send(compressed);
+        } catch {
+          return originalJson(body);
+        }
+      }) as Response['json'];
+    }
+
     next();
   });
 
@@ -434,7 +460,7 @@ export function createApiApp(): Express {
       res.status(403).json({ error: 'Cross-origin request blocked.' });
       return;
     }
-    const [session, admins] = await Promise.all([getAdminSession(token), loadAdminsOnly()]);
+    const { session, admins } = await loadAdminAuthContext(token);
     if (!session || session.expiresAt < Date.now()) {
       await deleteAdminSession(token);
       if (viaCookie) clearAdminSessionCookie(req, res);
@@ -472,7 +498,7 @@ export function createApiApp(): Express {
     }),
   );
 
-  // ---------- Public Venue & Non-PII Availability ----------
+  // ---------- Public Venue & Non-PII Availability (Lightweight — QR loads on demand) ----------
   app.get(
     '/api/venue',
     asyncHandler(async (req, res) => {
@@ -485,7 +511,7 @@ export function createApiApp(): Express {
           ? req.query.today
           : undefined;
 
-      const [store, version] = await Promise.all([loadPublicVenueStore(), getSyncVersion()]);
+      const store = await loadPublicVenueStore();
       const courts = [...store.courts].sort((a, b) => a.sortOrder - b.sortOrder);
       const blockedSlots = dateParam
         ? store.blockedSlots.filter((b) => b.date === dateParam || (today && b.date === today))
@@ -499,8 +525,17 @@ export function createApiApp(): Express {
         locks: dateParam
           ? locks.filter((l) => l.date === dateParam || (today && l.date === today))
           : locks,
-        version,
+        version: store.version,
       });
+    }),
+  );
+
+  // ---------- On-Demand Payment QR Images (Checkout & Venue Settings) ----------
+  app.get(
+    '/api/venue/qr',
+    asyncHandler(async (_req, res) => {
+      const qr = await loadPaymentQrCodes();
+      res.json(qr);
     }),
   );
 
@@ -543,7 +578,7 @@ export function createApiApp(): Express {
         return;
       }
 
-      const store = await loadStore({ includeReceipts: false });
+      const { data: store } = await loadAdminOverviewStore();
       const slotCheck = validateRequestedSlots(store, date, rawSlots);
       if (slotCheck.error) {
         res.status(slotCheck.status || 400).json({ error: slotCheck.error });
@@ -879,12 +914,8 @@ export function createApiApp(): Express {
     '/api/admin/overview',
     requireAdmin,
     asyncHandler(async (_req, res) => {
-      // Keep overview lightweight so it never approaches Vercel's 4.5MB serverless payload limit.
-      // Individual receipts load on demand via GET /api/admin/bookings/:id/receipt.
-      const [store, version] = await Promise.all([
-        loadStore({ includeReceipts: false, includeQr: true }),
-        getSyncVersion(),
-      ]);
+      // Keep overview lightweight: no payment receipts (loaded on demand) and no QR images (loaded on Venue Settings).
+      const { data: store, version } = await loadAdminOverviewStore();
       const lightweightBookings = store.bookings.map((b) => ({
         ...b,
         hasReceipt: Boolean(b.hasReceipt || b.receiptData),
@@ -908,13 +939,11 @@ export function createApiApp(): Express {
     '/api/admin/bookings/:id/receipt',
     requireAdmin,
     asyncHandler(async (req, res) => {
-      const store = await loadStore({ includeReceipts: false, includeQr: false });
-      const booking = store.bookings.find((b) => b.id === req.params.id);
-      if (!booking) {
+      const { found, receiptData } = await loadBookingReceiptFast(req.params.id);
+      if (!found) {
         res.status(404).json({ error: 'Booking not found.' });
         return;
       }
-      const receiptData = booking.receiptData || (await getBookingReceipt(booking.id)) || '';
       res.json({ receiptData });
     }),
   );
@@ -1185,19 +1214,20 @@ export function createApiApp(): Express {
         return;
       }
 
-      const store = await loadStore({ includeReceipts: false });
-      store.settings = {
+      const nextSettings = {
         systemFee,
         gcashName,
         gcashNumber,
         gcashQrData,
+        hasGcashQr: Boolean(gcashQrData),
         maribankName,
         maribankNumber,
         maribankQrData,
+        hasMaribankQr: Boolean(maribankQrData),
         updatedAt: new Date().toISOString(),
       };
-      await saveStore(store, ['settings']);
-      res.json({ settings: store.settings });
+      await saveDomainKeys({ settings: nextSettings }, ['settings']);
+      res.json({ settings: nextSettings });
     }),
   );
 

@@ -17,7 +17,7 @@ async function startServer() {
   // Serve uploaded/static public assets directly so they never fall back to SPA index.html
   const PUBLIC_ASSETS_DIR = path.resolve(process.cwd(), 'public', 'assets');
   if (fs.existsSync(PUBLIC_ASSETS_DIR)) {
-    app.use('/assets', express.static(PUBLIC_ASSETS_DIR));
+    app.use('/assets', express.static(PUBLIC_ASSETS_DIR, { maxAge: '1d', etag: true }));
   }
 
   // ---------- Vite Middleware (Dev) or Static Dist (Prod) ----------
@@ -29,8 +29,17 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(DIST_DIR));
+    app.use(
+      '/assets',
+      express.static(path.join(DIST_DIR, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+        etag: true,
+      }),
+    );
+    app.use(express.static(DIST_DIR, { maxAge: '1h', etag: true }));
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(DIST_DIR, 'index.html'));
     });
   }

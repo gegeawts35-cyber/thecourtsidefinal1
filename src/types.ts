@@ -25,9 +25,11 @@ export interface Settings {
   gcashName: string;
   gcashNumber: string;
   gcashQrData: string;
+  hasGcashQr?: boolean;
   maribankName: string;
   maribankNumber: string;
   maribankQrData: string;
+  hasMaribankQr?: boolean;
   updatedAt?: string;
 }
 
@@ -136,7 +138,9 @@ export interface CustomerIdentity {
 
 export const STAMP_GOAL = 10;
 
-export const HOURS = [16, 17, 18, 19, 20, 21, 22, 23] as const;
+export const MORNING_HOURS = [5, 6, 7] as const;
+export const EVENING_HOURS = [16, 17, 18, 19, 20, 21, 22, 23] as const;
+export const HOURS = [...MORNING_HOURS, ...EVENING_HOURS] as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   systemFee: 50,

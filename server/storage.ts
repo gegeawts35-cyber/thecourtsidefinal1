@@ -21,7 +21,7 @@ export const OWNER_USERNAME = (process.env.ADMIN_USERNAME || 'admin').trim().toL
 export const OWNER_PASSWORD = process.env.ADMIN_PASSWORD || 'jrcc2026';
 
 export const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-export const VALID_HOURS = new Set([16, 17, 18, 19, 20, 21, 22, 23]);
+export const VALID_HOURS = new Set([5, 6, 7, 16, 17, 18, 19, 20, 21, 22, 23]);
 export const MAX_SLOTS = 16;
 export const RECEIPT_MAX_LEN = 250000;
 export const QR_IMAGE_MAX_LEN = 320000;
@@ -48,9 +48,11 @@ export interface SettingsRecord {
   gcashName: string;
   gcashNumber: string;
   gcashQrData: string;
+  hasGcashQr?: boolean;
   maribankName: string;
   maribankNumber: string;
   maribankQrData: string;
+  hasMaribankQr?: boolean;
   updatedAt: string;
 }
 
@@ -766,7 +768,9 @@ async function persistRedisKeys(
       const compactSettings: SettingsRecord = {
         ...data.settings,
         gcashQrData: '',
+        hasGcashQr: Boolean(data.settings.gcashQrData),
         maribankQrData: '',
+        hasMaribankQr: Boolean(data.settings.maribankQrData),
       };
       pipe.set(REDIS_KEYS.settings, compactSettings);
       shouldWriteSettingsQr = true;
@@ -779,24 +783,26 @@ async function persistRedisKeys(
     }
   }
 
+  const parallelWrites: Promise<unknown>[] = [];
+
   if (shouldWriteSettingsQr && data.settings) {
-    // Write each QR image in its own lightweight HTTP request so two QR photos never exceed REST size limits
-    if (data.settings.gcashQrData) {
-      await redisClient.set(QR_REDIS_KEYS.gcash, data.settings.gcashQrData);
-    } else {
-      await redisClient.del(QR_REDIS_KEYS.gcash);
-    }
-    if (data.settings.maribankQrData) {
-      await redisClient.set(QR_REDIS_KEYS.maribank, data.settings.maribankQrData);
-    } else {
-      await redisClient.del(QR_REDIS_KEYS.maribank);
-    }
+    // Write each QR image in its own lightweight HTTP request in parallel so two QR photos never exceed REST size limits
+    parallelWrites.push(
+      data.settings.gcashQrData
+        ? redisClient.set(QR_REDIS_KEYS.gcash, data.settings.gcashQrData)
+        : redisClient.del(QR_REDIS_KEYS.gcash),
+    );
+    parallelWrites.push(
+      data.settings.maribankQrData
+        ? redisClient.set(QR_REDIS_KEYS.maribank, data.settings.maribankQrData)
+        : redisClient.del(QR_REDIS_KEYS.maribank),
+    );
   }
 
   if (receiptWrites) {
     for (const [bookingId, receiptData] of Object.entries(receiptWrites)) {
       if (receiptData) {
-        await redisClient.set(receiptRedisKey(bookingId), receiptData);
+        parallelWrites.push(redisClient.set(receiptRedisKey(bookingId), receiptData));
         ops += 1;
       }
     }
@@ -804,8 +810,17 @@ async function persistRedisKeys(
 
   if (ops > 0) {
     pipe.incr(VERSION_REDIS_KEY);
-    await pipe.exec();
+    parallelWrites.push(pipe.exec());
   }
+
+  if (parallelWrites.length > 0) {
+    await Promise.all(parallelWrites);
+  }
+}
+
+function parseVersionValue(raw: number | string | null | undefined): number {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
 export async function getSyncVersion(): Promise<number> {
@@ -813,8 +828,7 @@ export async function getSyncVersion(): Promise<number> {
     return localSyncVersion;
   }
   const raw = await redisClient.get<number | string>(VERSION_REDIS_KEY);
-  const parsed = Number(raw);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  return parseVersionValue(raw);
 }
 
 export async function getBookingReceipt(bookingId: string): Promise<string | null> {
@@ -826,6 +840,86 @@ export async function getBookingReceipt(bookingId: string): Promise<string | nul
   }
   const raw = await redisClient.get<string>(receiptRedisKey(bookingId));
   return typeof raw === 'string' && raw.length > 0 ? raw : null;
+}
+
+export async function loadBookingReceiptFast(
+  bookingId: string,
+): Promise<{ found: boolean; receiptData: string }> {
+  if (!bookingId) return { found: false, receiptData: '' };
+  if (!redisClient) {
+    const store = readLocalFileStore();
+    const found = store.bookings.find((b) => b.id === bookingId);
+    if (!found) return { found: false, receiptData: '' };
+    return { found: true, receiptData: found.receiptData || '' };
+  }
+  const [rawBookings, rawReceipt] = await redisClient.mget<
+    [BookingRecord[] | null, string | null]
+  >(REDIS_KEYS.bookings, receiptRedisKey(bookingId));
+  const bookings = Array.isArray(rawBookings) ? rawBookings : [];
+  const booking = bookings.find((b) => b.id === bookingId);
+  if (!booking) return { found: false, receiptData: '' };
+  const receiptData =
+    (typeof rawReceipt === 'string' && rawReceipt.length > 0 ? rawReceipt : '') ||
+    booking.receiptData ||
+    '';
+  return { found: true, receiptData };
+}
+
+export async function loadPaymentQrCodes(): Promise<{
+  gcashQrData: string;
+  maribankQrData: string;
+  updatedAt: string;
+}> {
+  if (!redisClient) {
+    const store = readLocalFileStore();
+    return {
+      gcashQrData: store.settings.gcashQrData || '',
+      maribankQrData: store.settings.maribankQrData || '',
+      updatedAt: store.settings.updatedAt || '',
+    };
+  }
+  const [rawSettings, gcashQr, maribankQr] = await redisClient.mget<
+    [SettingsRecord | null, string | null, string | null]
+  >(REDIS_KEYS.settings, QR_REDIS_KEYS.gcash, QR_REDIS_KEYS.maribank);
+
+  const { merged } = mergeHydratedSettings(rawSettings, gcashQr, maribankQr);
+  return {
+    gcashQrData: merged?.gcashQrData || '',
+    maribankQrData: merged?.maribankQrData || '',
+    updatedAt: merged?.updatedAt || rawSettings?.updatedAt || '',
+  };
+}
+
+export async function loadAdminAuthContext(
+  token: string,
+): Promise<{ session: SessionInfo | null; admins: AdminAccountRecord[] }> {
+  if (!redisClient) {
+    pruneLocalMaps();
+    const info = localSessions.get(token) || null;
+    if (info && info.expiresAt < Date.now()) {
+      localSessions.delete(token);
+      return { session: null, admins: readLocalFileStore().admins };
+    }
+    return { session: info, admins: readLocalFileStore().admins };
+  }
+
+  const [rawSession, rawAdmins] = await redisClient.mget<
+    [SessionInfo | null, AdminAccountRecord[] | null]
+  >(sessionRedisKey(token), REDIS_KEYS.admins);
+
+  const { admins, dirty } = normalizeAdminsList(rawAdmins);
+  if (dirty) {
+    await persistRedisKeys({ admins }, ['admins']);
+  }
+
+  if (!rawSession || typeof rawSession.expiresAt !== 'number' || rawSession.expiresAt < Date.now()) {
+    if (rawSession) {
+      await redisClient.del(sessionRedisKey(token));
+    }
+    return { session: null, admins };
+  }
+
+  return { session: rawSession, admins };
 }
 
 export async function deleteBookingReceipts(bookingIds: string[]): Promise<void> {
@@ -1091,73 +1185,186 @@ export async function loadStore(options?: {
 }
 
 export async function loadPublicVenueStore(): Promise<
-  Pick<StoreData, 'settings' | 'courts' | 'blockedSlots' | 'bookings'>
+  Pick<StoreData, 'settings' | 'courts' | 'blockedSlots' | 'bookings'> & { version: number }
 > {
   if (!redisClient) {
     const data = readLocalFileStore();
     return {
-      settings: data.settings,
+      settings: {
+        ...data.settings,
+        gcashQrData: '',
+        hasGcashQr: Boolean(data.settings.gcashQrData),
+        maribankQrData: '',
+        hasMaribankQr: Boolean(data.settings.maribankQrData),
+      },
       courts: data.courts,
       blockedSlots: data.blockedSlots,
       bookings: data.bookings,
+      version: localSyncVersion,
     };
   }
 
-  const [settings, courts, blockedSlots, bookings, gcashQr, maribankQr] = await redisClient.mget<
+  const [settings, courts, blockedSlots, bookings, rawVersion] = await redisClient.mget<
     [
       SettingsRecord | null,
       CourtRecord[] | null,
       BlockedSlotRecord[] | null,
       BookingRecord[] | null,
-      string | null,
-      string | null,
+      number | string | null,
     ]
   >(
     REDIS_KEYS.settings,
     REDIS_KEYS.courts,
     REDIS_KEYS.blockedSlots,
     REDIS_KEYS.bookings,
-    QR_REDIS_KEYS.gcash,
-    QR_REDIS_KEYS.maribank,
+    VERSION_REDIS_KEY,
   );
 
   if (!settings || !Array.isArray(courts) || courts.length === 0) {
-    const full = await loadStore({ includeReceipts: false });
+    const full = await loadStore({ includeReceipts: false, includeQr: true });
     return {
-      settings: full.settings,
+      settings: {
+        ...full.settings,
+        gcashQrData: '',
+        hasGcashQr: Boolean(full.settings.gcashQrData),
+        maribankQrData: '',
+        hasMaribankQr: Boolean(full.settings.maribankQrData),
+      },
       courts: full.courts,
       blockedSlots: full.blockedSlots,
       bookings: full.bookings,
+      version: parseVersionValue(rawVersion),
     };
   }
 
-  const { merged: mergedSettings, needsQrMigration } = mergeHydratedSettings(
-    settings,
-    gcashQr,
-    maribankQr,
-  );
-  const normSettings = normalizeSettings(mergedSettings);
-  if (normSettings.migrated || needsQrMigration) {
+  const inlineGcash = typeof settings.gcashQrData === 'string' ? settings.gcashQrData : '';
+  const inlineMaribank = typeof settings.maribankQrData === 'string' ? settings.maribankQrData : '';
+  const normSettings = normalizeSettings(settings);
+
+  if (normSettings.migrated || inlineGcash || inlineMaribank) {
     const compactSettings: SettingsRecord = {
       ...normSettings.settings,
       gcashQrData: '',
+      hasGcashQr: Boolean(inlineGcash || settings.hasGcashQr),
       maribankQrData: '',
+      hasMaribankQr: Boolean(inlineMaribank || settings.hasMaribankQr),
     };
-    if (normSettings.settings.gcashQrData) {
-      await redisClient.set(QR_REDIS_KEYS.gcash, normSettings.settings.gcashQrData);
-    }
-    if (normSettings.settings.maribankQrData) {
-      await redisClient.set(QR_REDIS_KEYS.maribank, normSettings.settings.maribankQrData);
-    }
-    await redisClient.set(REDIS_KEYS.settings, compactSettings);
+    const migWrites: Promise<unknown>[] = [redisClient.set(REDIS_KEYS.settings, compactSettings)];
+    if (inlineGcash) migWrites.push(redisClient.set(QR_REDIS_KEYS.gcash, inlineGcash));
+    if (inlineMaribank) migWrites.push(redisClient.set(QR_REDIS_KEYS.maribank, inlineMaribank));
+    await Promise.all(migWrites);
+    return {
+      settings: compactSettings,
+      courts,
+      blockedSlots: Array.isArray(blockedSlots) ? blockedSlots : [],
+      bookings: Array.isArray(bookings) ? bookings : [],
+      version: parseVersionValue(rawVersion),
+    };
   }
 
   return {
-    settings: normSettings.settings,
+    settings: {
+      ...normSettings.settings,
+      gcashQrData: '',
+      hasGcashQr: settings.hasGcashQr,
+      maribankQrData: '',
+      hasMaribankQr: settings.hasMaribankQr,
+    },
     courts,
     blockedSlots: Array.isArray(blockedSlots) ? blockedSlots : [],
     bookings: Array.isArray(bookings) ? bookings : [],
+    version: parseVersionValue(rawVersion),
   };
+}
+
+export async function loadAdminOverviewStore(): Promise<{ data: StoreData; version: number }> {
+  if (!redisClient) {
+    const data = readLocalFileStore();
+    return {
+      data: {
+        ...data,
+        settings: {
+          ...data.settings,
+          gcashQrData: '',
+          hasGcashQr: Boolean(data.settings.gcashQrData),
+          maribankQrData: '',
+          hasMaribankQr: Boolean(data.settings.maribankQrData),
+        },
+      },
+      version: localSyncVersion,
+    };
+  }
+
+  const [
+    settings,
+    courts,
+    blockedSlots,
+    bookings,
+    admins,
+    customers,
+    promoClaims,
+    rawVersion,
+  ] = await redisClient.mget<
+    [
+      SettingsRecord | null,
+      CourtRecord[] | null,
+      BlockedSlotRecord[] | null,
+      BookingRecord[] | null,
+      AdminAccountRecord[] | null,
+      CustomerRecord[] | null,
+      PromoVoucherClaimRecord[] | null,
+      number | string | null,
+    ]
+  >(
+    REDIS_KEYS.settings,
+    REDIS_KEYS.courts,
+    REDIS_KEYS.blockedSlots,
+    REDIS_KEYS.bookings,
+    REDIS_KEYS.admins,
+    REDIS_KEYS.customers,
+    REDIS_KEYS.promoClaims,
+    VERSION_REDIS_KEY,
+  );
+
+  const inlineGcash = typeof settings?.gcashQrData === 'string' ? settings.gcashQrData : '';
+  const inlineMaribank = typeof settings?.maribankQrData === 'string' ? settings.maribankQrData : '';
+
+  const { data, dirtyKeys } = normalizeStore({
+    settings: settings ?? undefined,
+    courts: courts ?? undefined,
+    blockedSlots: blockedSlots ?? undefined,
+    bookings: bookings ?? undefined,
+    admins: admins ?? undefined,
+    customers: customers ?? undefined,
+    promoClaims: promoClaims ?? undefined,
+  });
+
+  const migratedReceipts: Record<string, string> = {};
+  for (const b of data.bookings) {
+    if (b.receiptData) {
+      migratedReceipts[b.id] = b.receiptData;
+      b.hasReceipt = true;
+      if (!dirtyKeys.includes('bookings')) dirtyKeys.push('bookings');
+    }
+  }
+
+  // Never clobber separate QR keys when persisting non-QR dirty keys; only migrate settings if legacy inline QR exists
+  const safeDirtyKeys = dirtyKeys.filter(
+    (k) => k !== 'settings' || Boolean(inlineGcash || inlineMaribank || !settings),
+  );
+  if (safeDirtyKeys.length > 0 || Object.keys(migratedReceipts).length > 0) {
+    await persistRedisKeys(data, safeDirtyKeys, migratedReceipts);
+  }
+
+  data.settings = {
+    ...data.settings,
+    gcashQrData: '',
+    hasGcashQr: inlineGcash ? true : settings?.hasGcashQr,
+    maribankQrData: '',
+    hasMaribankQr: inlineMaribank ? true : settings?.hasMaribankQr,
+  };
+
+  return { data, version: parseVersionValue(rawVersion) };
 }
 
 export async function saveDomainKeys(

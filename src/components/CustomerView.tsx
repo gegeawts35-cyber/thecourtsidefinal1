@@ -219,6 +219,7 @@ export function CustomerView({
     : `88px repeat(${colCount}, minmax(180px, 1fr))`;
 
   const filteredHours = HOURS.filter((h) => {
+    if (timeFilter === 'morning') return h >= 5 && h < 8;
     if (timeFilter === 'afternoon') return h >= 16 && h < 18;
     if (timeFilter === 'evening') return h >= 18 && h <= 23;
     return true;
@@ -421,7 +422,8 @@ export function CustomerView({
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 max-w-full">
                   {(
                     [
-                      ['all', 'All Hours (4PM–12AM)'],
+                      ['all', 'All Hours'],
+                      ['morning', 'Morning (5AM–8AM)'],
                       ['afternoon', 'Afternoon (4PM–6PM)'],
                       ['evening', 'Evening (6PM–12AM)'],
                     ] as Array<[TimeFilter, string]>
@@ -493,13 +495,29 @@ export function CustomerView({
               </div>
 
               <div className="divide-y divide-forest-800/8 relative">
-                {filteredHours.map((hour) => {
+                {filteredHours.map((hour, idx) => {
                   const isCurrentHour = selectedDate === today && hour === nowHour;
                   const isPastToday = selectedDate < today || (selectedDate === today && hour < nowHour);
+                  const showMorningBanner = timeFilter === 'all' && idx === 0 && hour < 12;
+                  const showEveningDivider =
+                    idx > 0 && hour - filteredHours[idx - 1] > 1;
 
                   return (
+                    <div key={hour}>
+                      {showMorningBanner && (
+                        <div className="bg-cream-100/90 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-forest-800/75 border-b border-forest-800/8">
+                          Morning Session · 5:00 AM – 8:00 AM
+                        </div>
+                      )}
+                      {showEveningDivider && (
+                        <div className="bg-cream-100/90 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-forest-800/75 border-y border-forest-800/10 flex flex-wrap items-center justify-between gap-2">
+                          <span>Afternoon &amp; Evening · 4:00 PM – 12:00 AM</span>
+                          <span className="font-semibold normal-case tracking-normal text-forest-800/55">
+                            Closed 8:00 AM – 4:00 PM
+                          </span>
+                        </div>
+                      )}
                     <div
-                      key={hour}
                       className={`grid items-center relative ${
                         isCurrentHour ? 'bg-forest-100/40' : ''
                       }`}
@@ -612,6 +630,7 @@ export function CustomerView({
                           </div>
                         );
                       })}
+                    </div>
                     </div>
                   );
                 })}

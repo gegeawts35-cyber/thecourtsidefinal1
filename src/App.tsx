@@ -1,15 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AdminLoginView } from './components/AdminLoginView';
-import { InspectorModal, WalkInModal } from './components/AdminModals';
-import { AdminView } from './components/AdminView';
-import {
-  BookingPassModal,
-  CalendarModal,
-  CheckoutModal,
-  PromoVoucherModal,
-  VenueModal,
-} from './components/CustomerModals';
-import { CustomerView } from './components/CustomerView';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LobbyView } from './components/LobbyView';
 import { Toast } from './components/Toast';
@@ -27,6 +16,7 @@ import {
   fetchAdminMeApi,
   fetchAdminOverviewApi,
   fetchBookingReceiptApi,
+  fetchPaymentQrApi,
   fetchPublicVenue,
   fetchSyncVersionApi,
   getSavedAdminToken,
@@ -49,6 +39,54 @@ import {
   updateCourtApi,
   updateCustomerStampsApi,
 } from './lib/apiClient';
+
+const importCustomerView = () => import('./components/CustomerView');
+const importCustomerModals = () => import('./components/CustomerModals');
+const importAdminLoginView = () => import('./components/AdminLoginView');
+const importAdminView = () => import('./components/AdminView');
+const importAdminModals = () => import('./components/AdminModals');
+
+const CustomerView = lazy(() =>
+  importCustomerView().then((m) => ({ default: m.CustomerView })),
+);
+const AdminLoginView = lazy(() =>
+  importAdminLoginView().then((m) => ({ default: m.AdminLoginView })),
+);
+const AdminView = lazy(() =>
+  importAdminView().then((m) => ({ default: m.AdminView })),
+);
+const CalendarModal = lazy(() =>
+  importCustomerModals().then((m) => ({ default: m.CalendarModal })),
+);
+const CheckoutModal = lazy(() =>
+  importCustomerModals().then((m) => ({ default: m.CheckoutModal })),
+);
+const VenueModal = lazy(() =>
+  importCustomerModals().then((m) => ({ default: m.VenueModal })),
+);
+const PromoVoucherModal = lazy(() =>
+  importCustomerModals().then((m) => ({ default: m.PromoVoucherModal })),
+);
+const BookingPassModal = lazy(() =>
+  importCustomerModals().then((m) => ({ default: m.BookingPassModal })),
+);
+const InspectorModal = lazy(() =>
+  importAdminModals().then((m) => ({ default: m.InspectorModal })),
+);
+const WalkInModal = lazy(() =>
+  importAdminModals().then((m) => ({ default: m.WalkInModal })),
+);
+
+function PortalLoadingFallback() {
+  return (
+    <div className="min-h-screen bg-cream-50 flex items-center justify-center p-6">
+      <div className="flex flex-col items-center gap-3 text-forest-800/70">
+        <div className="w-8 h-8 rounded-full border-2 border-forest-800/20 border-t-forest-800 animate-spin" />
+        <p className="text-xs font-bold tracking-wide">Loading workspace…</p>
+      </div>
+    </div>
+  );
+}
 import {
   formatRateRange,
   getTodayISO,
@@ -115,7 +153,7 @@ function JRCCApp() {
       setPhase(nextPhase);
       setPortalLeaving(false);
       window.scrollTo(0, 0);
-    }, 150);
+    }, 55);
   }, []);
 
   // Admin auth state (Email/Username + Password via Express API)
@@ -169,6 +207,7 @@ function JRCCApp() {
   const [inspectorInitialEdit, setInspectorInitialEdit] = useState(false);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState<string | null>(null);
+  const [qrLoading, setQrLoading] = useState(false);
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [busyClaimId, setBusyClaimId] = useState<string | null>(null);
   const [busyStampCustomerId, setBusyStampCustomerId] = useState<string | null>(null);
@@ -179,13 +218,22 @@ function JRCCApp() {
   const customerLookupReqIdRef = useRef(0);
   const adminOverviewReqIdRef = useRef(0);
   const receiptReqIdRef = useRef(0);
+  const qrReqIdRef = useRef(0);
   const receiptCacheRef = useRef<Map<string, string>>(new Map());
+  const qrCacheRef = useRef<{
+    updatedAt: string;
+    gcashQrData: string;
+    maribankQrData: string;
+    loaded: boolean;
+  }>({ updatedAt: '', gcashQrData: '', maribankQrData: '', loaded: false });
   const lastServerVersionRef = useRef<number>(0);
   const syncInFlightRef = useRef<boolean>(false);
   const dismissedVoucherCodeRef = useRef<string | null>(null);
   const activeVoucherCodeRef = useRef<string | null>(null);
   const lastCustomerFetchRef = useRef(0);
   const lastAdminFetchRef = useRef(0);
+  const lastVenueFetchRef = useRef<{ date: string; ts: number }>({ date: '', ts: 0 });
+  const lastUserActivityRef = useRef<number>(Date.now());
 
   activeVoucherCodeRef.current = stampSummary?.activeVoucherCode ?? null;
 
@@ -222,16 +270,96 @@ function JRCCApp() {
     }
   }, [selectedDate, todayISO]);
 
+  const mergeSettingsWithQrCache = useCallback((incoming: Settings): Settings => {
+    const incomingUpdated = incoming.updatedAt || '';
+    const cache = qrCacheRef.current;
+    if (incoming.gcashQrData || incoming.maribankQrData) {
+      qrCacheRef.current = {
+        updatedAt: incomingUpdated,
+        gcashQrData: incoming.gcashQrData || '',
+        maribankQrData: incoming.maribankQrData || '',
+        loaded: true,
+      };
+      return incoming;
+    }
+    if (cache.loaded && cache.updatedAt === incomingUpdated) {
+      return {
+        ...incoming,
+        gcashQrData: cache.gcashQrData,
+        maribankQrData: cache.maribankQrData,
+      };
+    }
+    if (incoming.hasGcashQr === false && incoming.hasMaribankQr === false) {
+      qrCacheRef.current = {
+        updatedAt: incomingUpdated,
+        gcashQrData: '',
+        maribankQrData: '',
+        loaded: true,
+      };
+      return incoming;
+    }
+    // Settings updated remotely — invalidate stale QR cache so next Checkout/Settings open fetches fresh QR
+    if (cache.loaded && cache.updatedAt !== incomingUpdated) {
+      qrCacheRef.current = {
+        updatedAt: incomingUpdated,
+        gcashQrData: '',
+        maribankQrData: '',
+        loaded: false,
+      };
+    }
+    return incoming;
+  }, []);
+
+  const ensurePaymentQrLoaded = useCallback(async (force = false) => {
+    const cache = qrCacheRef.current;
+    if (!force && cache.loaded) return;
+    const reqId = ++qrReqIdRef.current;
+    setQrLoading(true);
+    try {
+      const qr = await fetchPaymentQrApi();
+      if (reqId !== qrReqIdRef.current) return;
+      qrCacheRef.current = {
+        updatedAt: qr.updatedAt || '',
+        gcashQrData: qr.gcashQrData || '',
+        maribankQrData: qr.maribankQrData || '',
+        loaded: true,
+      };
+      setSettings((prev) => ({
+        ...prev,
+        gcashQrData: qr.gcashQrData || '',
+        hasGcashQr: Boolean(qr.gcashQrData),
+        maribankQrData: qr.maribankQrData || '',
+        hasMaribankQr: Boolean(qr.maribankQrData),
+        ...(qr.updatedAt ? { updatedAt: qr.updatedAt } : {}),
+      }));
+    } catch {
+      // Non-fatal: Checkout still displays account name & number fallback
+    } finally {
+      if (reqId === qrReqIdRef.current) {
+        setQrLoading(false);
+      }
+    }
+  }, []);
+
+  // Quietly prefetch CustomerView chunk during idle browser time after Lobby paints
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void importCustomerView();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const refreshPublicVenue = useCallback(async (dateToLoad: string, silent = false) => {
     const reqId = ++venueReqIdRef.current;
     try {
       const data = await fetchPublicVenue(dateToLoad, todayISO);
       if (reqId !== venueReqIdRef.current) return;
+      lastVenueFetchRef.current = { date: dateToLoad, ts: Date.now() };
       if (typeof data.version === 'number' && data.version > lastServerVersionRef.current) {
         lastServerVersionRef.current = data.version;
       }
       setCourts(data.courts);
-      setSettings(data.settings);
+      setSettings(mergeSettingsWithQrCache(data.settings));
       setAllPublicBlocks(data.blockedSlots);
       setAllPublicLocks(data.locks);
       setCourtsLoaded(true);
@@ -242,7 +370,7 @@ function JRCCApp() {
         showToast(err.message);
       }
     }
-  }, [todayISO, showToast]);
+  }, [todayISO, showToast, mergeSettingsWithQrCache]);
 
   const refreshAdminOverview = useCallback(async (token?: string | null) => {
     const reqId = ++adminOverviewReqIdRef.current;
@@ -261,7 +389,7 @@ function JRCCApp() {
     });
     setCourts(data.courts);
     setCourtsLoaded(true);
-    setSettings(data.settings);
+    setSettings(mergeSettingsWithQrCache(data.settings));
     setAllBlocks(data.blockedSlots);
     setAdminBookings(hydratedBookings);
     setAdmins(data.admins);
@@ -270,7 +398,7 @@ function JRCCApp() {
     setInspectedBooking((prev) =>
       prev ? hydratedBookings.find((b) => b.id === prev.id) || null : null,
     );
-  }, []);
+  }, [mergeSettingsWithQrCache]);
 
   const loadBookingReceipt = useCallback(
     async (booking: Booking, token?: string | null) => {
@@ -461,10 +589,22 @@ function JRCCApp() {
   }, [userBookings, bookingPassBooking]);
 
   // Fetch public venue whenever the selected date changes or when returning to public views
+  // Skips redundant refetch when navigating Lobby <-> Customer on the same fresh date
   useEffect(() => {
     if (phase === 'admin') return;
+    const last = lastVenueFetchRef.current;
+    const isFreshSameDate =
+      courtsLoaded && last.date === selectedDate && Date.now() - last.ts < 15_000;
+    if (isFreshSameDate) return;
     refreshPublicVenue(selectedDate, false);
-  }, [selectedDate, phase, refreshPublicVenue]);
+  }, [selectedDate, phase, courtsLoaded, refreshPublicVenue]);
+
+  // Load GCash & MariBank QR codes on demand ONLY when Checkout or Admin Venue Settings opens
+  useEffect(() => {
+    const needsQr = checkoutOpen || (phase === 'admin' && adminTab === 'setup');
+    if (!needsQr) return;
+    void ensurePaymentQrLoaded(false);
+  }, [checkoutOpen, phase, adminTab, settings.updatedAt, ensurePaymentQrLoaded]);
 
   // Prune any selected slot that becomes elapsed, closed, blocked, or booked while browsing
   useEffect(() => {
@@ -558,22 +698,47 @@ function JRCCApp() {
     }
   }, [inspectedBooking?.id, adminToken, loadBookingReceipt]);
 
-  // Unified Smart Signalling Engine:
-  // - Checks lightweight /api/sync (~40B) every 5s ONLY when tab is visible & online
-  // - Pauses completely when tab is hidden to save Vercel invocations & Upstash Redis reads
-  // - Wakes immediately on tab focus, visibility return, reconnect, or cross-tab broadcast
+  // Adaptive Smart Signalling Engine:
+  // - 5s cadence while user is actively interacting (<45s idle)
+  // - 15s cadence when idle (45s–3m), 30s when extended idle (3m+)
+  // - Pauses completely when tab is hidden; snaps back immediately on interaction, focus, online, or broadcast
   useEffect(() => {
     let active = true;
+    let pollTimer: number | null = null;
+    let lastPollCompletedAt = Date.now();
+
+    const getAdaptiveIntervalMs = () => {
+      const idleMs = Date.now() - lastUserActivityRef.current;
+      if (idleMs < 45_000) return 5_000;
+      if (idleMs < 180_000) return 15_000;
+      return 30_000;
+    };
+
+    const scheduleNextPoll = () => {
+      if (!active) return;
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
+      pollTimer = window.setTimeout(() => {
+        pollTimer = null;
+        void runSmartSync(false);
+      }, getAdaptiveIntervalMs());
+    };
 
     const runSmartSync = async (forceRefresh = false) => {
       if (!active || syncInFlightRef.current) return;
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        scheduleNextPoll();
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        scheduleNextPoll();
+        return;
+      }
 
       syncInFlightRef.current = true;
       try {
         const { version, storage } = await fetchSyncVersionApi();
         if (!active) return;
+        lastPollCompletedAt = Date.now();
         if (storage) setStorageMode(storage);
 
         const hasChanged =
@@ -604,35 +769,55 @@ function JRCCApp() {
         // Silent retry on next visible tick
       } finally {
         syncInFlightRef.current = false;
+        scheduleNextPoll();
       }
     };
 
-    const intervalId = window.setInterval(() => {
-      void runSmartSync(false);
-    }, 5000);
+    scheduleNextPoll();
+
+    const handleUserActivity = () => {
+      const wasIdle = Date.now() - lastUserActivityRef.current >= 45_000;
+      lastUserActivityRef.current = Date.now();
+      if (wasIdle && document.visibilityState === 'visible') {
+        if (Date.now() - lastPollCompletedAt >= 5_000) {
+          void runSmartSync(false);
+        } else {
+          scheduleNextPoll();
+        }
+      }
+    };
 
     const handleWakeUp = () => {
+      lastUserActivityRef.current = Date.now();
       if (document.visibilityState === 'visible') {
         void runSmartSync(false);
       }
     };
     const handleOnline = () => {
+      lastUserActivityRef.current = Date.now();
       void runSmartSync(true);
     };
 
     document.addEventListener('visibilitychange', handleWakeUp);
     window.addEventListener('focus', handleWakeUp);
     window.addEventListener('online', handleOnline);
+    window.addEventListener('pointerdown', handleUserActivity, { passive: true });
+    window.addEventListener('keydown', handleUserActivity, { passive: true });
+    window.addEventListener('touchstart', handleUserActivity, { passive: true });
     const unsubscribeBroadcast = subscribeCourtsideSync(() => {
+      lastUserActivityRef.current = Date.now();
       void runSmartSync(true);
     });
 
     return () => {
       active = false;
-      window.clearInterval(intervalId);
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
       document.removeEventListener('visibilitychange', handleWakeUp);
       window.removeEventListener('focus', handleWakeUp);
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('pointerdown', handleUserActivity);
+      window.removeEventListener('keydown', handleUserActivity);
+      window.removeEventListener('touchstart', handleUserActivity);
       unsubscribeBroadcast();
     };
   }, [
@@ -981,7 +1166,8 @@ function JRCCApp() {
     try {
       const { stampAwarded } = await updateBookingStatusApi(adminToken, booking.id, 'Confirmed');
       lastCustomerFetchRef.current = 0;
-      await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
+      lastVenueFetchRef.current.ts = 0;
+      await refreshAdminOverview(adminToken);
       broadcastCourtsideSync();
       setInspectedBooking(null);
       showToast(
@@ -1002,7 +1188,8 @@ function JRCCApp() {
     try {
       await updateBookingStatusApi(adminToken, booking.id, 'Cancelled');
       lastCustomerFetchRef.current = 0;
-      await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
+      lastVenueFetchRef.current.ts = 0;
+      await refreshAdminOverview(adminToken);
       broadcastCourtsideSync();
       setInspectedBooking(null);
       showToast(`Booking ${booking.id} cancelled — slots released.`);
@@ -1030,7 +1217,8 @@ function JRCCApp() {
     try {
       const { booking } = await updateBookingApi(adminToken, bookingId, payload);
       lastCustomerFetchRef.current = 0;
-      await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
+      lastVenueFetchRef.current.ts = 0;
+      await refreshAdminOverview(adminToken);
       broadcastCourtsideSync();
       setInspectorInitialEdit(false);
       showToast(
@@ -1147,331 +1335,360 @@ function JRCCApp() {
       )}
 
       {phase === 'admin-login' && (
-        <AdminLoginView
-          activeCourtsCount={courtsLoaded ? activeCourts.length : 2}
-          todayBookingsCount={todayLocks.length}
-          pendingCount={todayLocks.filter((l) => l.status === 'Verifying').length}
-          authLoading={authLoading}
-          errorMessage={authError}
-          onLoginSubmit={handleAdminLogin}
-          onBackToLobby={() => {
-            navigatePortal('lobby');
-          }}
-        />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <AdminLoginView
+            activeCourtsCount={courtsLoaded ? activeCourts.length : 2}
+            todayBookingsCount={todayLocks.length}
+            pendingCount={todayLocks.filter((l) => l.status === 'Verifying').length}
+            authLoading={authLoading}
+            errorMessage={authError}
+            onLoginSubmit={handleAdminLogin}
+            onBackToLobby={() => {
+              navigatePortal('lobby');
+            }}
+          />
+        </Suspense>
       )}
 
       {phase === 'customer' && (
-        <CustomerView
-          savedCustomer={savedCustomer}
-          stampSummary={stampSummary}
-          passingVoucher={passingVoucher}
-          tab={customerTab}
-          courts={courts}
-          settings={settings}
-          selectedDate={selectedDate}
-          dateBlocks={dateBlocks}
-          dateLocks={dateLocks}
-          userBookings={userBookings}
-          bookingsLoading={userBookingsLoading}
-          refreshingSchedule={refreshingCustomer}
-          lookupError={lookupError}
-          pendingRegistration={pendingCustomerRegistration}
-          registeringCustomer={registeringCustomer}
-          selectedSlots={selectedSlots}
-          onTabChange={setCustomerTab}
-          onDateChange={(iso) => {
-            setSelectedDate(iso);
-            setSelectedSlots([]);
-          }}
-          onOpenCalendar={() => setCalendarOpen(true)}
-          onToggleSlot={handleToggleSlot}
-          onClearSlots={() => setSelectedSlots([])}
-          onOpenCheckout={() => setCheckoutOpen(true)}
-          onOpenVenueInfo={() => setVenueInfoOpen(true)}
-          onOpenPromoPopup={() => setPromoModalOpen(true)}
-          onPassVoucherToAdmin={handlePassVoucherToAdmin}
-          onRefreshSchedule={handleRefreshCustomer}
-          onBackToLobby={() => {
-            navigatePortal('lobby');
-          }}
-          onLookupBookings={handleLookupBookings}
-          onRegisterCustomer={handleRegisterCustomer}
-          onDismissPendingRegistration={() => setPendingCustomerRegistration(null)}
-          onLogoutCustomer={handleCustomerLogout}
-          onOpenBookingPass={(booking) => setBookingPassBooking(booking)}
-          onNotify={showToast}
-        />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <CustomerView
+            savedCustomer={savedCustomer}
+            stampSummary={stampSummary}
+            passingVoucher={passingVoucher}
+            tab={customerTab}
+            courts={courts}
+            settings={settings}
+            selectedDate={selectedDate}
+            dateBlocks={dateBlocks}
+            dateLocks={dateLocks}
+            userBookings={userBookings}
+            bookingsLoading={userBookingsLoading}
+            refreshingSchedule={refreshingCustomer}
+            lookupError={lookupError}
+            pendingRegistration={pendingCustomerRegistration}
+            registeringCustomer={registeringCustomer}
+            selectedSlots={selectedSlots}
+            onTabChange={setCustomerTab}
+            onDateChange={(iso) => {
+              setSelectedDate(iso);
+              setSelectedSlots([]);
+            }}
+            onOpenCalendar={() => setCalendarOpen(true)}
+            onToggleSlot={handleToggleSlot}
+            onClearSlots={() => setSelectedSlots([])}
+            onOpenCheckout={() => setCheckoutOpen(true)}
+            onOpenVenueInfo={() => setVenueInfoOpen(true)}
+            onOpenPromoPopup={() => setPromoModalOpen(true)}
+            onPassVoucherToAdmin={handlePassVoucherToAdmin}
+            onRefreshSchedule={handleRefreshCustomer}
+            onBackToLobby={() => {
+              navigatePortal('lobby');
+            }}
+            onLookupBookings={handleLookupBookings}
+            onRegisterCustomer={handleRegisterCustomer}
+            onDismissPendingRegistration={() => setPendingCustomerRegistration(null)}
+            onLogoutCustomer={handleCustomerLogout}
+            onOpenBookingPass={(booking) => setBookingPassBooking(booking)}
+            onNotify={showToast}
+          />
+        </Suspense>
       )}
 
       {phase === 'admin' && currentAdmin && (
-        <AdminView
-          currentAdmin={currentAdmin}
-          storageMode={storageMode}
-          tab={adminTab}
-          courts={courts}
-          settings={settings}
-          bookings={adminBookings}
-          blockedSlots={allBlocks}
-          admins={admins}
-          customers={customers}
-          promoClaims={promoClaims}
-          busyId={busyBookingId}
-          busyClaimId={busyClaimId}
-          busyStampCustomerId={busyStampCustomerId}
-          onTabChange={setAdminTab}
-          onRefreshAdmin={handleRefreshAdmin}
-          onOpenWalkIn={() => setWalkInOpen(true)}
-          onInspectBooking={(b) => {
-            setInspectorInitialEdit(false);
-            setInspectedBooking(b);
-          }}
-          onEditBooking={(b) => {
-            setInspectorInitialEdit(true);
-            setInspectedBooking(b);
-          }}
-          onApproveBooking={handleApproveBooking}
-          onRejectBooking={handleRejectBooking}
-          onDecidePromoClaim={handleDecidePromoClaim}
-          onAdjustCustomerStamps={handleAdjustCustomerStamps}
-          onSaveSettings={async (next) => {
-            try {
-              const { settings: saved } = await saveSettingsApi(adminToken, next);
-              setSettings(saved);
-              lastServerVersionRef.current += 1;
-              broadcastCourtsideSync();
-              showToast('Payment accounts & QR codes updated.');
-              return true;
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to save settings.');
-              return false;
-            }
-          }}
-          onUpdateCourt={async (court, patch) => {
-            try {
-              await updateCourtApi(adminToken, court.id, patch);
-              await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
-              broadcastCourtsideSync();
-              showToast(`${court.name} updated.`);
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to update court.');
-            }
-          }}
-          onAddCourt={async () => {
-            try {
-              const { court } = await addCourtApi(adminToken);
-              await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
-              broadcastCourtsideSync();
-              showToast(`${court.name} added at ₱${court.rate}/hr.`);
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to add court.');
-            }
-          }}
-          onRemoveCourt={async (courtId) => {
-            try {
-              await removeCourtApi(adminToken, courtId);
-              setSelectedSlots((prev) => prev.filter((s) => s.courtId !== courtId));
-              await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
-              broadcastCourtsideSync();
-              showToast('Court removed.');
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to remove court.');
-            }
-          }}
-          onAddBlock={async (params) => {
-            try {
-              await addBlockApi(adminToken, params);
-              await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
-              broadcastCourtsideSync();
-              showToast('Time slot blocked.');
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to block slot.');
-            }
-          }}
-          onRemoveBlock={async (blockId) => {
-            try {
-              await removeBlockApi(adminToken, blockId);
-              await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
-              broadcastCourtsideSync();
-              showToast('Block removed.');
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to remove block.');
-            }
-          }}
-          onUpdateOwnCredentials={async (payload) => {
-            try {
-              const { admin } = await updateAdminCredentialsApi(adminToken, payload);
-              setCurrentAdmin(admin);
-              await refreshAdminOverview(adminToken);
-              broadcastCourtsideSync();
-              showToast('Your admin login details were updated.');
-              return true;
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to update credentials.');
-              return false;
-            }
-          }}
-          onAddAdminAccount={async (payload) => {
-            try {
-              const { admin } = await addAdminApi(adminToken, payload);
-              await refreshAdminOverview(adminToken);
-              broadcastCourtsideSync();
-              showToast(`Added admin ${admin.name} (@${admin.username}).`);
-              return true;
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to add admin.');
-              return false;
-            }
-          }}
-          onRemoveAdminAccount={async (adminId) => {
-            try {
-              await removeAdminApi(adminToken, adminId);
-              await refreshAdminOverview(adminToken);
-              broadcastCourtsideSync();
-              showToast('Admin removed.');
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to remove admin.');
-            }
-          }}
-          onAddCustomer={async (payload) => {
-            try {
-              const { customer } = await addCustomerApi(adminToken, payload);
-              await refreshAdminOverview(adminToken);
-              showToast(`Saved customer ${customer.name}.`);
-              return true;
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to add customer.');
-              return false;
-            }
-          }}
-          onRemoveCustomer={async (customerId) => {
-            try {
-              const { deletedBookingsCount = 0 } = await removeCustomerApi(adminToken, customerId);
-              await Promise.all([
-                refreshAdminOverview(adminToken),
-                refreshPublicVenue(selectedDate),
-              ]);
-              broadcastCourtsideSync();
-              showToast(
-                deletedBookingsCount > 0
-                  ? `Customer and ${deletedBookingsCount} booking${deletedBookingsCount === 1 ? '' : 's'} removed.`
-                  : 'Customer removed from directory.',
-              );
-            } catch (err) {
-              handleAdminMutationError(err, 'Failed to remove customer.');
-            }
-          }}
-          onLockAndExit={() => {
-            handleAdminLogout();
-          }}
-        />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <AdminView
+            currentAdmin={currentAdmin}
+            storageMode={storageMode}
+            tab={adminTab}
+            courts={courts}
+            settings={settings}
+            qrLoading={qrLoading}
+            bookings={adminBookings}
+            blockedSlots={allBlocks}
+            admins={admins}
+            customers={customers}
+            promoClaims={promoClaims}
+            busyId={busyBookingId}
+            busyClaimId={busyClaimId}
+            busyStampCustomerId={busyStampCustomerId}
+            onTabChange={setAdminTab}
+            onRefreshAdmin={handleRefreshAdmin}
+            onOpenWalkIn={() => setWalkInOpen(true)}
+            onInspectBooking={(b) => {
+              setInspectorInitialEdit(false);
+              setInspectedBooking(b);
+            }}
+            onEditBooking={(b) => {
+              setInspectorInitialEdit(true);
+              setInspectedBooking(b);
+            }}
+            onApproveBooking={handleApproveBooking}
+            onRejectBooking={handleRejectBooking}
+            onDecidePromoClaim={handleDecidePromoClaim}
+            onAdjustCustomerStamps={handleAdjustCustomerStamps}
+            onSaveSettings={async (next) => {
+              try {
+                const { settings: saved } = await saveSettingsApi(adminToken, next);
+                setSettings(mergeSettingsWithQrCache(saved));
+                lastVenueFetchRef.current.ts = 0;
+                lastServerVersionRef.current += 1;
+                broadcastCourtsideSync();
+                showToast('Payment accounts & QR codes updated.');
+                return true;
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to save settings.');
+                return false;
+              }
+            }}
+            onUpdateCourt={async (court, patch) => {
+              try {
+                await updateCourtApi(adminToken, court.id, patch);
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast(`${court.name} updated.`);
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to update court.');
+              }
+            }}
+            onAddCourt={async () => {
+              try {
+                const { court } = await addCourtApi(adminToken);
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast(`${court.name} added at ₱${court.rate}/hr.`);
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to add court.');
+              }
+            }}
+            onRemoveCourt={async (courtId) => {
+              try {
+                await removeCourtApi(adminToken, courtId);
+                setSelectedSlots((prev) => prev.filter((s) => s.courtId !== courtId));
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast('Court removed.');
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to remove court.');
+              }
+            }}
+            onAddBlock={async (params) => {
+              try {
+                await addBlockApi(adminToken, params);
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast('Time slot blocked.');
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to block slot.');
+              }
+            }}
+            onRemoveBlock={async (blockId) => {
+              try {
+                await removeBlockApi(adminToken, blockId);
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast('Block removed.');
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to remove block.');
+              }
+            }}
+            onUpdateOwnCredentials={async (payload) => {
+              try {
+                const { admin } = await updateAdminCredentialsApi(adminToken, payload);
+                setCurrentAdmin(admin);
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast('Your admin login details were updated.');
+                return true;
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to update credentials.');
+                return false;
+              }
+            }}
+            onAddAdminAccount={async (payload) => {
+              try {
+                const { admin } = await addAdminApi(adminToken, payload);
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast(`Added admin ${admin.name} (@${admin.username}).`);
+                return true;
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to add admin.');
+                return false;
+              }
+            }}
+            onRemoveAdminAccount={async (adminId) => {
+              try {
+                await removeAdminApi(adminToken, adminId);
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast('Admin removed.');
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to remove admin.');
+              }
+            }}
+            onAddCustomer={async (payload) => {
+              try {
+                const { customer } = await addCustomerApi(adminToken, payload);
+                await refreshAdminOverview(adminToken);
+                showToast(`Saved customer ${customer.name}.`);
+                return true;
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to add customer.');
+                return false;
+              }
+            }}
+            onRemoveCustomer={async (customerId) => {
+              try {
+                const { deletedBookingsCount = 0 } = await removeCustomerApi(adminToken, customerId);
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast(
+                  deletedBookingsCount > 0
+                    ? `Customer and ${deletedBookingsCount} booking${deletedBookingsCount === 1 ? '' : 's'} removed.`
+                    : 'Customer removed from directory.',
+                );
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to remove customer.');
+              }
+            }}
+            onLockAndExit={() => {
+              handleAdminLogout();
+            }}
+          />
+        </Suspense>
       )}
 
-      {/* Modals */}
-      <CalendarModal
-        open={calendarOpen}
-        selectedDate={selectedDate}
-        onSelectDate={(iso) => {
-          setSelectedDate(iso);
-          setSelectedSlots([]);
-        }}
-        onClose={() => setCalendarOpen(false)}
-      />
+      {/* Lazy-Mounted Modals (chunks download only when opened) */}
+      <Suspense fallback={null}>
+        {calendarOpen && (
+          <CalendarModal
+            open={calendarOpen}
+            selectedDate={selectedDate}
+            onSelectDate={(iso) => {
+              setSelectedDate(iso);
+              setSelectedSlots([]);
+            }}
+            onClose={() => setCalendarOpen(false)}
+          />
+        )}
 
-      <CheckoutModal
-        open={checkoutOpen}
-        savedCustomer={savedCustomer}
-        selectedDate={selectedDate}
-        selectedSlots={selectedSlots}
-        courts={courts}
-        settings={settings}
-        onSubmitBooking={handleSubmitBooking}
-        onNotify={showToast}
-        onClose={() => setCheckoutOpen(false)}
-      />
+        {checkoutOpen && (
+          <CheckoutModal
+            open={checkoutOpen}
+            savedCustomer={savedCustomer}
+            selectedDate={selectedDate}
+            selectedSlots={selectedSlots}
+            courts={courts}
+            settings={settings}
+            qrLoading={qrLoading}
+            onSubmitBooking={handleSubmitBooking}
+            onNotify={showToast}
+            onClose={() => setCheckoutOpen(false)}
+          />
+        )}
 
-      <VenueModal
-        open={venueInfoOpen}
-        rateLabel={rateLabel}
-        courtCount={courtsLoaded ? activeCourts.length : 2}
-        onClose={() => setVenueInfoOpen(false)}
-      />
+        {venueInfoOpen && (
+          <VenueModal
+            open={venueInfoOpen}
+            rateLabel={rateLabel}
+            courtCount={courtsLoaded ? activeCourts.length : 2}
+            onClose={() => setVenueInfoOpen(false)}
+          />
+        )}
 
-      <PromoVoucherModal
-        open={promoModalOpen}
-        customerName={savedCustomer?.name || ''}
-        customerPhone={savedCustomer?.phone || ''}
-        stampSummary={stampSummary}
-        passing={passingVoucher}
-        onPassToAdmin={handlePassVoucherToAdmin}
-        onNotify={showToast}
-        onClose={() => {
-          if (stampSummary?.activeVoucherCode) {
-            dismissedVoucherCodeRef.current = stampSummary.activeVoucherCode;
-          }
-          setPromoModalOpen(false);
-        }}
-      />
+        {promoModalOpen && (
+          <PromoVoucherModal
+            open={promoModalOpen}
+            customerName={savedCustomer?.name || ''}
+            customerPhone={savedCustomer?.phone || ''}
+            stampSummary={stampSummary}
+            passing={passingVoucher}
+            onPassToAdmin={handlePassVoucherToAdmin}
+            onNotify={showToast}
+            onClose={() => {
+              if (stampSummary?.activeVoucherCode) {
+                dismissedVoucherCodeRef.current = stampSummary.activeVoucherCode;
+              }
+              setPromoModalOpen(false);
+            }}
+          />
+        )}
 
-      <BookingPassModal
-        booking={bookingPassBooking}
-        onNotify={showToast}
-        onClose={() => setBookingPassBooking(null)}
-      />
+        {bookingPassBooking && (
+          <BookingPassModal
+            booking={bookingPassBooking}
+            onNotify={showToast}
+            onClose={() => setBookingPassBooking(null)}
+          />
+        )}
 
-      <InspectorModal
-        booking={inspectedBooking}
-        courts={courts}
-        allBlocks={allBlocks}
-        allBookings={adminBookings}
-        initialEditMode={inspectorInitialEdit}
-        receiptLoading={receiptLoading}
-        receiptError={receiptError}
-        onRetryReceipt={() => {
-          if (inspectedBooking) {
-            void loadBookingReceipt(inspectedBooking, adminToken);
-          }
-        }}
-        busy={Boolean(inspectedBooking && busyBookingId === inspectedBooking.id)}
-        onApprove={handleApproveBooking}
-        onReject={handleRejectBooking}
-        onUpdateBooking={handleUpdateBooking}
-        onClose={() => {
-          setInspectorInitialEdit(false);
-          setInspectedBooking(null);
-        }}
-      />
+        {inspectedBooking && (
+          <InspectorModal
+            booking={inspectedBooking}
+            courts={courts}
+            allBlocks={allBlocks}
+            allBookings={adminBookings}
+            initialEditMode={inspectorInitialEdit}
+            receiptLoading={receiptLoading}
+            receiptError={receiptError}
+            onRetryReceipt={() => {
+              if (inspectedBooking) {
+                void loadBookingReceipt(inspectedBooking, adminToken);
+              }
+            }}
+            busy={Boolean(inspectedBooking && busyBookingId === inspectedBooking.id)}
+            onApprove={handleApproveBooking}
+            onReject={handleRejectBooking}
+            onUpdateBooking={handleUpdateBooking}
+            onClose={() => {
+              setInspectorInitialEdit(false);
+              setInspectedBooking(null);
+            }}
+          />
+        )}
 
-      <WalkInModal
-        open={walkInOpen}
-        courts={courts}
-        allBlocks={allBlocks}
-        allBookings={adminBookings}
-        onSaveWalkIn={async (params) => {
-          if (!currentAdmin) return;
-          try {
-            const { booking } = await createWalkInApi(adminToken, {
-              playerName: params.playerName,
-              phone: params.phone,
-              notes: params.notes,
-              date: params.date,
-              slots: params.slots,
-              method: params.method,
-            });
-            await Promise.all([refreshAdminOverview(adminToken), refreshPublicVenue(selectedDate)]);
-            broadcastCourtsideSync();
-            showToast(
-              `Walk-in ${booking.id} confirmed (${booking.slots.length} hr${booking.slots.length === 1 ? '' : 's'} · ₱${booking.total}) for ${params.playerName}.`,
-            );
-          } catch (err) {
-            if (err instanceof ApiError && err.status === 401) {
-              handleAdminSessionExpired(err.message || 'Admin session expired.');
-              return;
-            }
-            throw err;
-          }
-        }}
-        onClose={() => setWalkInOpen(false)}
-      />
+        {walkInOpen && (
+          <WalkInModal
+            open={walkInOpen}
+            courts={courts}
+            allBlocks={allBlocks}
+            allBookings={adminBookings}
+            onSaveWalkIn={async (params) => {
+              if (!currentAdmin) return;
+              try {
+                const { booking } = await createWalkInApi(adminToken, {
+                  playerName: params.playerName,
+                  phone: params.phone,
+                  notes: params.notes,
+                  date: params.date,
+                  slots: params.slots,
+                  method: params.method,
+                });
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast(
+                  `Walk-in ${booking.id} confirmed (${booking.slots.length} hr${booking.slots.length === 1 ? '' : 's'} · ₱${booking.total}) for ${params.playerName}.`,
+                );
+              } catch (err) {
+                if (err instanceof ApiError && err.status === 401) {
+                  handleAdminSessionExpired(err.message || 'Admin session expired.');
+                  return;
+                }
+                throw err;
+              }
+            }}
+            onClose={() => setWalkInOpen(false)}
+          />
+        )}
+      </Suspense>
 
       <Toast message={toastMsg} />
     </div>

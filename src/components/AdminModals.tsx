@@ -4,7 +4,8 @@ import {
   type BlockedSlot,
   type Booking,
   type Court,
-  HOURS,
+  EVENING_HOURS,
+  MORNING_HOURS,
 } from '../types';
 import {
   formatDisplayDate,
@@ -144,61 +145,71 @@ function CourtSlotPicker({
                 </span>
               </div>
 
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-                {HOURS.map((h) => {
-                  const key = slotKey(court.id, h);
-                  const isSelected = selectedSet.has(key);
-                  const block = blockMap.get(key);
-                  const conflict = conflictMap.get(key);
-                  const unavailable = Boolean(!isSelected && (block || conflict));
-                  const firstName = conflict ? conflict.playerName.split(' ')[0] : '';
+              {([
+                ['Morning · 5 AM – 8 AM', MORNING_HOURS],
+                ['Afternoon & Evening · 4 PM – 12 AM', EVENING_HOURS],
+              ] as const).map(([sessionLabel, sessionHours]) => (
+                <div key={sessionLabel} className="space-y-1">
+                  <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-forest-800/60">
+                    {sessionLabel}
+                  </p>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                    {sessionHours.map((h) => {
+                      const key = slotKey(court.id, h);
+                      const isSelected = selectedSet.has(key);
+                      const block = blockMap.get(key);
+                      const conflict = conflictMap.get(key);
+                      const unavailable = Boolean(!isSelected && (block || conflict));
+                      const firstName = conflict ? conflict.playerName.split(' ')[0] : '';
 
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      disabled={unavailable}
-                      title={
-                        block
-                          ? `Blocked: ${block.reason}`
-                          : conflict
-                            ? `${conflict.status} by ${conflict.playerName}`
-                            : `${court.name} · ${formatHourRange(h)} (₱${court.rate})`
-                      }
-                      onClick={() => onToggleSlot(court.id, h)}
-                      className={`px-2 py-1.5 rounded-xl border text-left transition flex flex-col justify-center min-h-[42px] ${
-                        isSelected
-                          ? 'bg-forest-800 border-forest-900 text-cream-50 shadow-sm cursor-pointer'
-                          : unavailable
-                            ? 'bg-cream-100 border-forest-800/8 text-forest-800/45 cursor-not-allowed'
-                            : 'bg-cream-50/70 hover:bg-sage-100/70 border-forest-800/15 text-forest-950 cursor-pointer'
-                      }`}
-                    >
-                      <span className="flex items-center justify-between gap-1 text-[11px] font-extrabold tabular-nums leading-tight">
-                        <span>{formatShortHour(h)}</span>
-                        {isSelected && <Check className="w-3 h-3 shrink-0" />}
-                      </span>
-                      <span
-                        className={`text-[9.5px] font-semibold truncate leading-tight mt-0.5 ${
-                          isSelected
-                            ? 'text-cream-100/90'
-                            : unavailable
-                              ? 'text-forest-800/45'
-                              : 'text-forest-800/60'
-                        }`}
-                      >
-                        {isSelected
-                          ? `₱${court.rate}`
-                          : block
-                            ? 'Blocked'
-                            : conflict
-                              ? firstName || 'Booked'
-                              : 'Open'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          disabled={unavailable}
+                          title={
+                            block
+                              ? `Blocked: ${block.reason}`
+                              : conflict
+                                ? `${conflict.status} by ${conflict.playerName}`
+                                : `${court.name} · ${formatHourRange(h)} (₱${court.rate})`
+                          }
+                          onClick={() => onToggleSlot(court.id, h)}
+                          className={`px-2 py-1.5 rounded-xl border text-left transition flex flex-col justify-center min-h-[42px] ${
+                            isSelected
+                              ? 'bg-forest-800 border-forest-900 text-cream-50 shadow-sm cursor-pointer'
+                              : unavailable
+                                ? 'bg-cream-100 border-forest-800/8 text-forest-800/45 cursor-not-allowed'
+                                : 'bg-cream-50/70 hover:bg-sage-100/70 border-forest-800/15 text-forest-950 cursor-pointer'
+                          }`}
+                        >
+                          <span className="flex items-center justify-between gap-1 text-[11px] font-extrabold tabular-nums leading-tight">
+                            <span>{formatShortHour(h)}</span>
+                            {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                          </span>
+                          <span
+                            className={`text-[9.5px] font-semibold truncate leading-tight mt-0.5 ${
+                              isSelected
+                                ? 'text-cream-100/90'
+                                : unavailable
+                                  ? 'text-forest-800/45'
+                                  : 'text-forest-800/60'
+                            }`}
+                          >
+                            {isSelected
+                              ? `₱${court.rate}`
+                              : block
+                                ? 'Blocked'
+                                : conflict
+                                  ? firstName || 'Booked'
+                                  : 'Open'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           ))}
         </div>

@@ -151,7 +151,7 @@ export function LobbyView({
           <div className="md:col-span-6 space-y-3 lg:space-y-4 animate-portal-content">
             <div className="inline-flex items-center gap-2 text-forest-900/80 text-[11px] sm:text-xs font-bold tracking-[0.06em] uppercase max-w-full">
               <span className="w-5 h-[2px] rounded-full bg-tangerine-500 shrink-0" aria-hidden="true" />
-              <span className="leading-tight">Open daily 4pm – 12am</span>
+              <span className="leading-tight">Daily 5am–8am &amp; 4pm–12am</span>
             </div>
 
             <h1 className="font-display font-extrabold text-[1.95rem] sm:text-[2.65rem] md:text-[2.7rem] lg:text-[3.2rem] xl:text-[3.65rem] leading-[1.02] tracking-[-0.025em] text-forest-950">
@@ -299,7 +299,7 @@ export function LobbyView({
                     const nextHourText = !court.active
                       ? 'Maintenance'
                       : remainingPool.length === 0
-                        ? 'Opens 4 PM'
+                        ? 'Opens 5 AM'
                         : hrsLeft > 0
                           ? `Next: ${formatShortHour(openHours[0])}`
                           : 'Fully booked';

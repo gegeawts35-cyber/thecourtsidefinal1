@@ -200,6 +200,7 @@ interface CheckoutModalProps {
   selectedSlots: SelectedSlotDraft[];
   courts: Court[];
   settings: Settings;
+  qrLoading?: boolean;
   onSubmitBooking: (payload: {
     playerName: string;
     phone: string;
@@ -220,6 +221,7 @@ export function CheckoutModal({
   selectedSlots,
   courts,
   settings,
+  qrLoading = false,
   onSubmitBooking,
   onNotify,
   onClose,
@@ -614,7 +616,7 @@ export function CheckoutModal({
 
             <div className="bg-cream-100/80 border border-forest-800/10 rounded-2xl p-3 sm:p-3.5 text-[11px] sm:text-xs text-forest-900/80 space-y-1">
               <p className="font-extrabold text-forest-950">Booking &amp; Verification Policy:</p>
-              <p>• Free rescheduling at least 6 hours before your scheduled time.</p>
+              <p>• Free rescheduling at least 24 hours before your scheduled time.</p>
               <p>• Bookings require a valid GCash or MariBank payment screenshot for owner verification.</p>
             </div>
 
@@ -701,7 +703,11 @@ export function CheckoutModal({
                   : `PAY VIA ${wallet.toUpperCase()}`}
               </p>
 
-              {activeWalletQr && !qrLoadFailed ? (
+              {qrLoading && !activeWalletQr ? (
+                <div className="w-40 h-40 sm:w-44 sm:h-44 mx-auto bg-cream-100 border border-forest-800/12 rounded-2xl flex flex-col items-center justify-center gap-2 animate-pulse">
+                  <span className="text-[11px] font-bold text-forest-800/60">Loading QR...</span>
+                </div>
+              ) : activeWalletQr && !qrLoadFailed ? (
                 <div className="space-y-2">
                   <button
                     type="button"
@@ -963,7 +969,7 @@ export function VenueModal({
             Maasim, Sarangani Prov.
           </p>
           <p>
-            <strong className="text-forest-950">Hours:</strong> Bookable Daily, 4:00 PM – 12:00 AM
+            <strong className="text-forest-950">Hours:</strong> Bookable Daily, 5:00 AM – 8:00 AM &amp; 4:00 PM – 12:00 AM
           </p>
           <p>
             <strong className="text-forest-950">Courts:</strong> {courtCount} Outdoor Courts (

@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   Award,
+  BarChart3,
   Check,
   ClipboardList,
   Eye,
@@ -16,11 +17,12 @@ import {
   RotateCcw,
   Search,
   Settings as SettingsIcon,
+  Table2,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { TCLogoMark } from './BrandMark';
 import {
   type AdminLogFilter,
@@ -31,7 +33,9 @@ import {
   type Court,
   type CustomerRecord,
   type GraphRange,
+  EVENING_HOURS,
   HOURS,
+  MORNING_HOURS,
   type PromoVoucherClaim,
   type QueueFilter,
   type Settings,
@@ -55,6 +59,8 @@ import {
   VALIDATION_LIMITS,
 } from '../lib/validation';
 
+const VALID_HOUR_SET = new Set<number>(HOURS);
+
 interface AdminViewProps {
   currentAdmin: AdminUser;
   storageMode: StorageMode | null;
@@ -69,6 +75,7 @@ interface AdminViewProps {
   busyId: string | null;
   busyClaimId: string | null;
   busyStampCustomerId: string | null;
+  qrLoading?: boolean;
   onTabChange: (tab: AdminTab) => void;
   onRefreshAdmin: () => Promise<void>;
   onOpenWalkIn: () => void;
@@ -123,6 +130,7 @@ export function AdminView({
   busyId,
   busyClaimId,
   busyStampCustomerId,
+  qrLoading = false,
   onTabChange,
   onRefreshAdmin,
   onOpenWalkIn,
@@ -158,6 +166,8 @@ export function AdminView({
   const [calYear, setCalYear] = useState(new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(new Date().getMonth());
   const [graphRange, setGraphRange] = useState<GraphRange>('day');
+  const [perfViewMode, setPerfViewMode] = useState<'graph' | 'table'>('graph');
+  const [tableCourtId, setTableCourtId] = useState<string>(courts[0]?.id || '');
   const [activePointIdx, setActivePointIdx] = useState<number | null>(null);
 
   const isSetupBusy = (key: string) => Boolean(setupBusyMap[key]);
@@ -324,64 +334,99 @@ export function AdminView({
     }
   }, [courts, blkCourt]);
 
-  const pendingAll = bookings.filter((b) => b.status === 'Verifying');
-  const pendingClaims = promoClaims.filter((c) => c.status === 'Pending');
-  const goldCustomersCount = customers.filter((c) => (c.stamps ?? 0) >= STAMP_GOAL).length;
-  const totalRedeemedVouchers = customers.reduce((sum, c) => sum + (c.totalRedeemed ?? 0), 0);
+  const {
+    pendingAll,
+    pendingClaims,
+    goldCustomersCount,
+    totalRedeemedVouchers,
+    activeCourtsCount,
+    totalDayCapacity,
+    todaySlotsCount,
+    utilPct,
+    monthBookings,
+    monthConfirmedRev,
+    monthTargetPct,
+    pendingPct,
+  } = useMemo(() => {
+    const nextPendingAll = bookings.filter((b) => b.status === 'Verifying');
+    const nextPendingClaims = promoClaims.filter((c) => c.status === 'Pending');
+    const nextGoldCount = customers.filter((c) => (c.stamps ?? 0) >= STAMP_GOAL).length;
+    const nextTotalRedeemed = customers.reduce((sum, c) => sum + (c.totalRedeemed ?? 0), 0);
 
-  const activeCourtsCount = courts.filter((c) => c.active).length;
-  const totalDayCapacity = Math.max(1, activeCourtsCount * HOURS.length);
+    const nextActiveCourtsCount = courts.filter((c) => c.active).length;
+    const nextTotalDayCapacity = Math.max(1, nextActiveCourtsCount * HOURS.length);
 
-  const todayActive = bookings.filter((b) => b.date === today && b.status !== 'Cancelled');
-  const todaySlotsCount = todayActive.reduce((s, b) => s + b.slots.length, 0);
-  const utilPct = Math.min(100, Math.round((todaySlotsCount / totalDayCapacity) * 100));
+    const nextTodayActive = bookings.filter((b) => b.date === today && b.status !== 'Cancelled');
+    const nextTodaySlotsCount = nextTodayActive.reduce((s, b) => s + b.slots.length, 0);
+    const nextUtilPct = Math.min(100, Math.round((nextTodaySlotsCount / nextTotalDayCapacity) * 100));
 
-  const thisMonthPrefix = today.slice(0, 7);
-  const monthBookings = bookings.filter(
-    (b) => b.date.startsWith(thisMonthPrefix) && b.status !== 'Cancelled',
-  );
-  const monthConfirmedRev = monthBookings
-    .filter((b) => b.status === 'Confirmed')
-    .reduce((s, b) => s + b.total, 0);
-  const monthTargetPct = Math.min(100, Math.round((monthBookings.length / 40) * 100));
-  const pendingPct = bookings.length
-    ? Math.min(100, Math.round((pendingAll.length / bookings.length) * 100))
-    : 0;
+    const thisMonthPrefix = today.slice(0, 7);
+    const nextMonthBookings = bookings.filter(
+      (b) => b.date.startsWith(thisMonthPrefix) && b.status !== 'Cancelled',
+    );
+    const nextMonthConfirmedRev = nextMonthBookings
+      .filter((b) => b.status === 'Confirmed')
+      .reduce((s, b) => s + b.total, 0);
+    const nextMonthTargetPct = Math.min(100, Math.round((nextMonthBookings.length / 40) * 100));
+    const nextPendingPct = bookings.length
+      ? Math.min(100, Math.round((nextPendingAll.length / bookings.length) * 100))
+      : 0;
+
+    return {
+      pendingAll: nextPendingAll,
+      pendingClaims: nextPendingClaims,
+      goldCustomersCount: nextGoldCount,
+      totalRedeemedVouchers: nextTotalRedeemed,
+      activeCourtsCount: nextActiveCourtsCount,
+      totalDayCapacity: nextTotalDayCapacity,
+      todaySlotsCount: nextTodaySlotsCount,
+      utilPct: nextUtilPct,
+      monthBookings: nextMonthBookings,
+      monthConfirmedRev: nextMonthConfirmedRev,
+      monthTargetPct: nextMonthTargetPct,
+      pendingPct: nextPendingPct,
+    };
+  }, [bookings, promoClaims, customers, courts, today]);
 
   // Queue Filtering
-  const queueItems = bookings.filter((b) => {
-    if (queueFilter !== 'all' && b.status !== queueFilter) return false;
-    if (queueSearch.trim()) {
-      const q = queueSearch.toLowerCase();
-      const hay = `${b.id} ${b.playerName} ${b.phone} ${b.email || ''} ${b.notes || ''} ${b.slots
-        .map((s) => s.courtName)
-        .join(' ')}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-
-  const filteredPendingClaims = pendingClaims.filter((c) => {
-    if (!queueSearch.trim()) return true;
-    const q = queueSearch.toLowerCase();
-    return `${c.code} ${c.customerName} ${c.customerPhone} ${c.customerEmail}`
-      .toLowerCase()
-      .includes(q);
-  });
-
-  const filteredStampCustomers = [...customers]
-    .sort((a, b) => (b.stamps ?? 0) - (a.stamps ?? 0) || a.name.localeCompare(b.name))
-    .filter((c) => {
-      const hasPending = pendingClaims.some((p) => p.customerId === c.id);
-      if (stampFilter === 'gold10' && (c.stamps ?? 0) < STAMP_GOAL) return false;
-      if (stampFilter === 'pending' && !hasPending) return false;
-      if (stampSearch.trim()) {
-        const q = stampSearch.toLowerCase();
-        const hay = `${c.name} ${c.phone} ${c.email || ''} ${c.activeVoucherCode || ''}`.toLowerCase();
+  const queueItems = useMemo(() => {
+    const q = queueSearch.trim().toLowerCase();
+    return bookings.filter((b) => {
+      if (queueFilter !== 'all' && b.status !== queueFilter) return false;
+      if (q) {
+        const hay = `${b.id} ${b.playerName} ${b.phone} ${b.email || ''} ${b.notes || ''} ${b.slots
+          .map((s) => s.courtName)
+          .join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
+  }, [bookings, queueFilter, queueSearch]);
+
+  const filteredPendingClaims = useMemo(() => {
+    const q = queueSearch.trim().toLowerCase();
+    if (!q) return pendingClaims;
+    return pendingClaims.filter((c) =>
+      `${c.code} ${c.customerName} ${c.customerPhone} ${c.customerEmail}`.toLowerCase().includes(q),
+    );
+  }, [pendingClaims, queueSearch]);
+
+  const filteredStampCustomers = useMemo(() => {
+    const pendingCustomerIds = new Set(pendingClaims.map((p) => p.customerId));
+    const q = stampSearch.trim().toLowerCase();
+    return [...customers]
+      .sort((a, b) => (b.stamps ?? 0) - (a.stamps ?? 0) || a.name.localeCompare(b.name))
+      .filter((c) => {
+        const hasPending = pendingCustomerIds.has(c.id);
+        if (stampFilter === 'gold10' && (c.stamps ?? 0) < STAMP_GOAL) return false;
+        if (stampFilter === 'pending' && !hasPending) return false;
+        if (q) {
+          const hay = `${c.name} ${c.phone} ${c.email || ''} ${c.activeVoucherCode || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+  }, [customers, pendingClaims, stampFilter, stampSearch]);
 
   const handleManualRefresh = async () => {
     setRefreshing(true);
@@ -409,88 +454,208 @@ export function AdminView({
     setCalYear(y);
   };
 
-  const selBookings = bookings.filter((b) => b.date === selectedDate);
-  const selConfirmedSlots = selBookings
-    .filter((b) => b.status === 'Confirmed')
-    .reduce((s, b) => s + b.slots.length, 0);
-  const selPendingSlots = selBookings
-    .filter((b) => b.status === 'Verifying')
-    .reduce((s, b) => s + b.slots.length, 0);
-  const selBookedTotal = selConfirmedSlots + selPendingSlots;
-  const selPct = Math.min(100, Math.round((selBookedTotal / totalDayCapacity) * 100));
+  const activeCourtIds = useMemo(
+    () => new Set(courts.filter((c) => c.active).map((c) => c.id)),
+    [courts],
+  );
 
-  // Graph Data
-  const graphPoints: Array<{ label: string; confirmed: number; pending: number; total: number }> = [];
-  let graphSubtitle = '';
+  const countRangeOccupancy = useCallback(
+    (dates: string[], onlyCourtId?: string) => {
+      const dateSet = new Set(dates);
+      const matchingActiveCourts = onlyCourtId
+        ? activeCourtIds.has(onlyCourtId)
+          ? 1
+          : 0
+        : activeCourtIds.size;
+      const capacity = matchingActiveCourts * HOURS.length * dates.length;
+      const occupiedKeys = new Set<string>();
+      const bookedKeys = new Set<string>();
+      const blockedKeys = new Set<string>();
 
-  if (graphRange === 'day') {
-    graphSubtitle = `Hourly booked slots · ${formatDisplayDate(selectedDate)}`;
-    const buckets = [
-      { label: '6–9A', hrs: [6, 7, 8] },
-      { label: '9–12P', hrs: [9, 10, 11] },
-      { label: '12–3P', hrs: [12, 13, 14] },
-      { label: '3–6P', hrs: [15, 16, 17] },
-      { label: '6–9P', hrs: [18, 19, 20] },
-      { label: '9–12A', hrs: [21, 22, 23] },
-    ];
-    const dayBooks = bookings.filter((b) => b.date === selectedDate && b.status !== 'Cancelled');
-    buckets.forEach((bk) => {
-      let conf = 0;
-      let pend = 0;
-      dayBooks.forEach((b) => {
-        const count = b.slots.filter((s) => bk.hrs.includes(s.hour)).length;
-        if (b.status === 'Confirmed') conf += count;
-        else if (b.status === 'Verifying') pend += count;
+      bookings.forEach((b) => {
+        if (b.status === 'Cancelled' || !dateSet.has(b.date)) return;
+        b.slots.forEach((s) => {
+          if (!activeCourtIds.has(s.courtId) || !VALID_HOUR_SET.has(s.hour)) return;
+          if (onlyCourtId && s.courtId !== onlyCourtId) return;
+          const key = `${b.date}::${s.courtId}::${s.hour}`;
+          bookedKeys.add(key);
+          occupiedKeys.add(key);
+        });
       });
-      graphPoints.push({ label: bk.label, confirmed: conf, pending: pend, total: conf + pend });
-    });
-  } else if (graphRange === 'week') {
-    graphSubtitle = `7-day performance ending ${formatDisplayDate(selectedDate)}`;
-    for (let i = -6; i <= 0; i++) {
-      const iso = addDaysISO(selectedDate, i);
-      const dt = parseLocalISO(iso);
-      const dayBooks = bookings.filter((b) => b.date === iso && b.status !== 'Cancelled');
-      const conf = dayBooks
+
+      blockedSlots.forEach((bl) => {
+        if (
+          !dateSet.has(bl.date) ||
+          !activeCourtIds.has(bl.courtId) ||
+          !VALID_HOUR_SET.has(bl.hour)
+        ) {
+          return;
+        }
+        if (onlyCourtId && bl.courtId !== onlyCourtId) return;
+        const key = `${bl.date}::${bl.courtId}::${bl.hour}`;
+        blockedKeys.add(key);
+        occupiedKeys.add(key);
+      });
+
+      const bookedCount = bookedKeys.size;
+      const blockedCount = blockedKeys.size;
+      const emptySlots = Math.max(0, capacity - occupiedKeys.size);
+      return { capacity, bookedCount, blockedCount, occupiedCount: occupiedKeys.size, emptySlots };
+    },
+    [activeCourtIds, bookings, blockedSlots],
+  );
+
+  const { selConfirmedSlots, selPendingSlots, selBookedTotal, selDayOccupancy, selPct } =
+    useMemo(() => {
+      const selBookings = bookings.filter((b) => b.date === selectedDate);
+      const confirmed = selBookings
         .filter((b) => b.status === 'Confirmed')
         .reduce((s, b) => s + b.slots.length, 0);
-      const pend = dayBooks
+      const pending = selBookings
         .filter((b) => b.status === 'Verifying')
         .reduce((s, b) => s + b.slots.length, 0);
-      graphPoints.push({
-        label: `${SHORT_DAYS[dt.getDay()]} ${dt.getDate()}`,
-        confirmed: conf,
-        pending: pend,
-        total: conf + pend,
+      const occupancy = countRangeOccupancy([selectedDate]);
+      const pct = Math.min(100, Math.round((occupancy.occupiedCount / totalDayCapacity) * 100));
+      return {
+        selConfirmedSlots: confirmed,
+        selPendingSlots: pending,
+        selBookedTotal: confirmed + pending,
+        selDayOccupancy: occupancy,
+        selPct: pct,
+      };
+    }, [bookings, selectedDate, countRangeOccupancy, totalDayCapacity]);
+
+  const { resolvedTableCourt, tableCourtOccupancy, tableBookingByHour, tableBlockByHour } =
+    useMemo(() => {
+      const resolved = courts.find((c) => c.id === tableCourtId) || courts[0] || null;
+      const occupancy = resolved
+        ? countRangeOccupancy([selectedDate], resolved.id)
+        : { capacity: 0, bookedCount: 0, blockedCount: 0, occupiedCount: 0, emptySlots: 0 };
+
+      const bookingByHour = new Map<number, Booking>();
+      const blockByHour = new Map<number, BlockedSlot>();
+      if (resolved && resolved.active) {
+        bookings.forEach((b) => {
+          if (b.date !== selectedDate || b.status === 'Cancelled') return;
+          b.slots.forEach((s) => {
+            if (s.courtId === resolved.id) {
+              bookingByHour.set(s.hour, b);
+            }
+          });
+        });
+        blockedSlots.forEach((bl) => {
+          if (bl.date === selectedDate && bl.courtId === resolved.id) {
+            blockByHour.set(bl.hour, bl);
+          }
+        });
+      }
+      return {
+        resolvedTableCourt: resolved,
+        tableCourtOccupancy: occupancy,
+        tableBookingByHour: bookingByHour,
+        tableBlockByHour: blockByHour,
+      };
+    }, [courts, tableCourtId, selectedDate, bookings, blockedSlots, countRangeOccupancy]);
+
+  const formatCompactBoxRange = (hr: number): string => {
+    const startNorm = ((hr % 24) + 24) % 24;
+    const endNorm = (((hr + 1) % 24) + 24) % 24;
+    const sfx = (n: number) => (n >= 12 ? 'PM' : 'AM');
+    const h12 = (n: number) => (n % 12 === 0 ? 12 : n % 12);
+    if (sfx(startNorm) === sfx(endNorm)) {
+      return `${h12(startNorm)}–${h12(endNorm)} ${sfx(endNorm)}`;
+    }
+    return `${h12(startNorm)} ${sfx(startNorm)}–${h12(endNorm)} ${sfx(endNorm)}`;
+  };
+
+  // Graph Data
+  const { graphPoints, graphSubtitle, graphOccupancy, graphTotal } = useMemo(() => {
+    const points: Array<{ label: string; confirmed: number; pending: number; total: number }> = [];
+    let subtitle = '';
+    const rangeDates: string[] = [];
+
+    if (graphRange === 'day') {
+      subtitle = `Hourly booked slots · ${formatDisplayDate(selectedDate)}`;
+      rangeDates.push(selectedDate);
+      const buckets = [
+        { label: '5–8A', hrs: [5, 6, 7] },
+        { label: '4–6P', hrs: [16, 17] },
+        { label: '6–8P', hrs: [18, 19] },
+        { label: '8–10P', hrs: [20, 21] },
+        { label: '10–12A', hrs: [22, 23] },
+      ];
+      const dayBooks = bookings.filter((b) => b.date === selectedDate && b.status !== 'Cancelled');
+      buckets.forEach((bk) => {
+        let conf = 0;
+        let pend = 0;
+        dayBooks.forEach((b) => {
+          const count = b.slots.filter((s) => bk.hrs.includes(s.hour)).length;
+          if (b.status === 'Confirmed') conf += count;
+          else if (b.status === 'Verifying') pend += count;
+        });
+        points.push({ label: bk.label, confirmed: conf, pending: pend, total: conf + pend });
+      });
+    } else if (graphRange === 'week') {
+      subtitle = `7-day performance ending ${formatDisplayDate(selectedDate)}`;
+      for (let i = -6; i <= 0; i++) {
+        const iso = addDaysISO(selectedDate, i);
+        rangeDates.push(iso);
+        const dt = parseLocalISO(iso);
+        const dayBooks = bookings.filter((b) => b.date === iso && b.status !== 'Cancelled');
+        const conf = dayBooks
+          .filter((b) => b.status === 'Confirmed')
+          .reduce((s, b) => s + b.slots.length, 0);
+        const pend = dayBooks
+          .filter((b) => b.status === 'Verifying')
+          .reduce((s, b) => s + b.slots.length, 0);
+        points.push({
+          label: `${SHORT_DAYS[dt.getDay()]} ${dt.getDate()}`,
+          confirmed: conf,
+          pending: pend,
+          total: conf + pend,
+        });
+      }
+    } else {
+      const dt = parseLocalISO(selectedDate);
+      const y = dt.getFullYear();
+      const m = dt.getMonth();
+      const prefix = `${y}-${String(m + 1).padStart(2, '0')}`;
+      const totalDaysInRangeMonth = new Date(y, m + 1, 0).getDate();
+      for (let d = 1; d <= totalDaysInRangeMonth; d++) {
+        rangeDates.push(`${prefix}-${String(d).padStart(2, '0')}`);
+      }
+      subtitle = `Weekly totals · ${MONTH_NAMES[m]} ${y}`;
+      const weeks = [
+        { label: 'Wk 1', start: 1, end: 7 },
+        { label: 'Wk 2', start: 8, end: 14 },
+        { label: 'Wk 3', start: 15, end: 21 },
+        { label: 'Wk 4', start: 22, end: 31 },
+      ];
+      const mBooks = bookings.filter((b) => b.date.startsWith(prefix) && b.status !== 'Cancelled');
+      weeks.forEach((wk) => {
+        let conf = 0;
+        let pend = 0;
+        mBooks.forEach((b) => {
+          const dNum = Number(b.date.split('-')[2]);
+          if (dNum >= wk.start && dNum <= wk.end) {
+            if (b.status === 'Confirmed') conf += b.slots.length;
+            else if (b.status === 'Verifying') pend += b.slots.length;
+          }
+        });
+        points.push({ label: wk.label, confirmed: conf, pending: pend, total: conf + pend });
       });
     }
-  } else {
-    const dt = parseLocalISO(selectedDate);
-    const y = dt.getFullYear();
-    const m = dt.getMonth();
-    const prefix = `${y}-${String(m + 1).padStart(2, '0')}`;
-    graphSubtitle = `Weekly totals · ${MONTH_NAMES[m]} ${y}`;
-    const weeks = [
-      { label: 'Wk 1', start: 1, end: 7 },
-      { label: 'Wk 2', start: 8, end: 14 },
-      { label: 'Wk 3', start: 15, end: 21 },
-      { label: 'Wk 4', start: 22, end: 31 },
-    ];
-    const mBooks = bookings.filter((b) => b.date.startsWith(prefix) && b.status !== 'Cancelled');
-    weeks.forEach((wk) => {
-      let conf = 0;
-      let pend = 0;
-      mBooks.forEach((b) => {
-        const dNum = Number(b.date.split('-')[2]);
-        if (dNum >= wk.start && dNum <= wk.end) {
-          if (b.status === 'Confirmed') conf += b.slots.length;
-          else if (b.status === 'Verifying') pend += b.slots.length;
-        }
-      });
-      graphPoints.push({ label: wk.label, confirmed: conf, pending: pend, total: conf + pend });
-    });
-  }
 
-  const graphTotal = graphPoints.reduce((s, p) => s + p.total, 0);
+    const occupancy = countRangeOccupancy(rangeDates);
+    const total = points.reduce((s, p) => s + p.total, 0);
+    return {
+      graphPoints: points,
+      graphSubtitle: subtitle,
+      graphOccupancy: occupancy,
+      graphTotal: total,
+    };
+  }, [graphRange, selectedDate, bookings, countRangeOccupancy]);
+
   let resolvedIdx = activePointIdx;
   if (resolvedIdx === null || resolvedIdx >= graphPoints.length) {
     let bestIdx = Math.max(0, graphPoints.length - 1);
@@ -544,32 +709,42 @@ export function AdminView({
   const yTicks = [0, Math.round(maxVal / 2), maxVal];
 
   // Revenue Split
-  const confirmedBookings = bookings.filter((b) => b.status === 'Confirmed');
-  const totalConfirmedRev = confirmedBookings.reduce((s, b) => s + b.total, 0);
-  const courtTotals = courts.map((c) => {
-    const rev = confirmedBookings.reduce(
-      (sum, b) =>
-        sum + b.slots.filter((s) => s.courtId === c.id).reduce((s2, x) => s2 + x.rate, 0),
-      0,
-    );
-    return { court: c, rev };
-  });
-  const maxCourtRev = Math.max(150, ...courtTotals.map((x) => x.rev));
+  const { confirmedBookings, totalConfirmedRev, courtTotals, maxCourtRev } = useMemo(() => {
+    const confirmed = bookings.filter((b) => b.status === 'Confirmed');
+    const totalRev = confirmed.reduce((s, b) => s + b.total, 0);
+    const totals = courts.map((c) => {
+      const rev = confirmed.reduce(
+        (sum, b) =>
+          sum + b.slots.filter((s) => s.courtId === c.id).reduce((s2, x) => s2 + x.rate, 0),
+        0,
+      );
+      return { court: c, rev };
+    });
+    return {
+      confirmedBookings: confirmed,
+      totalConfirmedRev: totalRev,
+      courtTotals: totals,
+      maxCourtRev: Math.max(150, ...totals.map((x) => x.rev)),
+    };
+  }, [bookings, courts]);
 
   // Full Booking Log Filter
-  const logFiltered = bookings.filter((b) => {
-    if (logFilter === 'Walk-In' && !b.isWalkIn) return false;
-    if (logFilter !== 'all' && logFilter !== 'Walk-In' && b.status !== logFilter) return false;
-    if (
-      logSearch.trim() &&
-      !`${b.id} ${b.playerName} ${b.phone} ${b.email || ''} ${b.notes || ''}`
-        .toLowerCase()
-        .includes(logSearch.toLowerCase())
-    ) {
-      return false;
-    }
-    return true;
-  });
+  const logFiltered = useMemo(() => {
+    const q = logSearch.trim().toLowerCase();
+    return bookings.filter((b) => {
+      if (logFilter === 'Walk-In' && !b.isWalkIn) return false;
+      if (logFilter !== 'all' && logFilter !== 'Walk-In' && b.status !== logFilter) return false;
+      if (
+        q &&
+        !`${b.id} ${b.playerName} ${b.phone} ${b.email || ''} ${b.notes || ''}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [bookings, logFilter, logSearch]);
 
   return (
     <section id="phase-admin" className="min-h-screen flex flex-col bg-cream-50">
@@ -1075,7 +1250,7 @@ export function AdminView({
                       <h3 className="font-display font-bold text-sm sm:text-base text-forest-950">
                         Booking Calendar
                       </h3>
-                      <p className="text-[10.5px] sm:text-[11px] text-forest-800/60">Tap a day to update graph</p>
+                      <p className="text-[10.5px] sm:text-[11px] text-forest-800/60">Tap a day to update view</p>
                     </div>
                     <div className="flex items-center gap-0.5 sm:gap-1 bg-cream-100 rounded-full px-1 sm:px-1.5 py-0.5 sm:py-1 shrink-0">
                       <button
@@ -1166,185 +1341,433 @@ export function AdminView({
                         style={{ width: `${selPct}%` }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-semibold text-forest-800/75 tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] font-semibold text-forest-800/75 tabular-nums">
                       <span>
                         Confirmed: <strong className="text-sage-600">{selConfirmedSlots}</strong>
                       </span>
                       <span>
                         Pending: <strong className="text-tangerine-600">{selPendingSlots}</strong>
                       </span>
+                      <span>
+                        Empty: <strong className="text-emerald-700">{selDayOccupancy.emptySlots}</strong>
+                      </span>
+                      {selDayOccupancy.blockedCount > 0 && (
+                        <span>
+                          Blocked: <strong className="text-slate-600">{selDayOccupancy.blockedCount}</strong>
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
 
-                {/* Performance Graph with mobile callout strip & desktop floating tooltip */}
+                {/* Performance Graph / Court Schedule Table Toggle Card */}
                 <div className="md:col-span-6 xl:col-span-7 glass-white rounded-2xl sm:rounded-3xl p-3 sm:p-5 flex flex-col justify-between space-y-2.5 sm:space-y-3 overflow-hidden">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h3 className="font-display font-bold text-sm sm:text-base text-forest-950">
-                        Booking Performance
-                      </h3>
-                      <p className="text-[10.5px] sm:text-[11px] text-forest-800/65">{graphSubtitle}</p>
-                    </div>
-                    <div className="flex items-center gap-1 bg-cream-100 p-1 rounded-full shrink-0">
-                      {(['day', 'week', 'month'] as GraphRange[]).map((range) => (
-                        <button
-                          key={range}
-                          type="button"
-                          onClick={() => {
-                            setGraphRange(range);
-                            setActivePointIdx(null);
-                          }}
-                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize transition cursor-pointer ${
-                            graphRange === range
-                              ? 'bg-forest-800 text-cream-50 shadow-sm'
-                              : 'text-forest-900/70 hover:text-forest-950'
-                          }`}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display font-bold text-sm sm:text-base text-forest-950">
+                          Booking Performance
+                        </h3>
+                        <div
+                          role="group"
+                          aria-label="Booking performance view mode"
+                          className="inline-flex items-center gap-0.5 bg-cream-100 border border-forest-800/12 p-0.5 rounded-full shrink-0"
                         >
-                          {range}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {hi && (
-                    <div className="sm:hidden flex items-center justify-between gap-2 bg-cream-50 border border-forest-800/10 rounded-xl px-3 py-1.5 tabular-nums">
-                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800/65">
-                        {hi.label}
-                      </span>
-                      <span className="font-display font-extrabold text-xs text-forest-950">
-                        {hi.confirmed} Confirmed{' '}
-                        <span className="text-tangerine-600 font-sans text-[11px]">
-                          · {hi.pending} Pend
-                        </span>
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="relative w-full aspect-[460/220] sm:aspect-auto sm:h-64 select-none overflow-hidden">
-                    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full">
-                      <defs>
-                        <linearGradient id="confFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.24" />
-                          <stop offset="100%" stopColor="#072B5C" stopOpacity="0.02" />
-                        </linearGradient>
-                      </defs>
-
-                      {yTicks.map((v) => (
-                        <g key={v}>
-                          <line
-                            x1={padL}
-                            y1={toY(v)}
-                            x2={W - padR}
-                            y2={toY(v)}
-                            stroke="#072B5C"
-                            strokeOpacity="0.09"
-                            strokeDasharray="3 3"
-                          />
-                          <text
-                            x={padL - 8}
-                            y={toY(v) + 3.5}
-                            textAnchor="end"
-                            fontSize="10.5"
-                            fill="#041E42"
-                            opacity="0.58"
-                            fontWeight="600"
+                          <button
+                            type="button"
+                            onClick={() => setPerfViewMode('graph')}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold transition cursor-pointer ${
+                              perfViewMode === 'graph'
+                                ? 'bg-forest-800 text-cream-50 shadow-sm'
+                                : 'text-forest-900/70 hover:text-forest-950'
+                            }`}
                           >
-                            {v}
-                          </text>
-                        </g>
-                      ))}
-
-                      <path d={confArea} fill="url(#confFill)" />
-                      <path
-                        d={pendPath}
-                        fill="none"
-                        stroke="#D45D00"
-                        strokeWidth="2"
-                        strokeDasharray="4 3"
-                        strokeLinecap="round"
-                      />
-                      <path
-                        d={confPath}
-                        fill="none"
-                        stroke="#072B5C"
-                        strokeWidth="2.6"
-                        strokeLinecap="round"
-                      />
-
-                      <line
-                        x1={hiX}
-                        y1={padT}
-                        x2={hiX}
-                        y2={padT + plotH}
-                        stroke="#0EA5E9"
-                        strokeOpacity="0.38"
-                        strokeWidth="1.5"
-                      />
-
-                      {graphPoints.map((p, i) => (
-                        <g
-                          key={p.label}
-                          onClick={() => setActivePointIdx(i)}
-                          className="cursor-pointer"
-                        >
-                          <circle
-                            cx={toX(i)}
-                            cy={toY(p.confirmed)}
-                            r={i === resolvedIdx ? 5.5 : 3.5}
-                            fill={i === resolvedIdx ? '#072B5C' : '#F4F8FC'}
-                            stroke="#072B5C"
-                            strokeWidth="2"
-                          />
-                          <circle cx={toX(i)} cy={toY(p.confirmed)} r="16" fill="transparent" />
-                          <text
-                            x={toX(i)}
-                            y={H - 7}
-                            textAnchor="middle"
-                            fontSize="11"
-                            fill="#041E42"
-                            opacity={i === resolvedIdx ? 1 : 0.62}
-                            fontWeight={i === resolvedIdx ? '800' : '600'}
+                            <BarChart3 className="w-3 h-3" />
+                            <span>Graph</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPerfViewMode('table');
+                              if (!courts.some((c) => c.id === tableCourtId) && courts[0]) {
+                                setTableCourtId(courts[0].id);
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold transition cursor-pointer ${
+                              perfViewMode === 'table'
+                                ? 'bg-forest-800 text-cream-50 shadow-sm'
+                                : 'text-forest-900/70 hover:text-forest-950'
+                            }`}
                           >
-                            {p.label}
-                          </text>
-                        </g>
-                      ))}
-                    </svg>
+                            <Table2 className="w-3 h-3" />
+                            <span>Table</span>
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[10.5px] sm:text-[11px] text-forest-800/65">
+                        {perfViewMode === 'graph'
+                          ? graphSubtitle
+                          : `${resolvedTableCourt ? resolvedTableCourt.name : 'Court'} daily schedule · ${formatDisplayDate(selectedDate)}`}
+                      </p>
+                    </div>
 
-                    {hi && (
-                      <div
-                        className="hidden sm:block pointer-events-none absolute top-0.5 bg-white/95 border border-forest-800/12 rounded-2xl px-3 py-1.5 shadow-card max-w-[195px]"
-                        style={{ left: `${hiPctX}%`, transform: 'translateX(-50%)' }}
-                      >
-                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800/60">
-                          {hi.label}
-                        </p>
-                        <p className="font-display font-extrabold text-sm text-forest-950 leading-tight whitespace-nowrap tabular-nums">
-                          {hi.confirmed} Confirmed{' '}
-                          <span className="text-tangerine-600 font-sans text-[11px]">
-                            · {hi.pending} Pend
-                          </span>
-                        </p>
+                    {perfViewMode === 'graph' ? (
+                      <div className="flex items-center gap-1 bg-cream-100 p-1 rounded-full shrink-0">
+                        {(['day', 'week', 'month'] as GraphRange[]).map((range) => (
+                          <button
+                            key={range}
+                            type="button"
+                            onClick={() => {
+                              setGraphRange(range);
+                              setActivePointIdx(null);
+                            }}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold capitalize transition cursor-pointer ${
+                              graphRange === range
+                                ? 'bg-forest-800 text-cream-50 shadow-sm'
+                                : 'text-forest-900/70 hover:text-forest-950'
+                            }`}
+                          >
+                            {range}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 bg-cream-100 p-1 rounded-full shrink-0 max-w-full overflow-x-auto">
+                        {courts.map((c) => {
+                          const isCourtSelected = resolvedTableCourt?.id === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setTableCourtId(c.id)}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                                isCourtSelected
+                                  ? 'bg-forest-800 text-cream-50 shadow-sm'
+                                  : 'text-forest-900/70 hover:text-forest-950'
+                              }`}
+                            >
+                              {c.name}
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-forest-800/65 pt-1 border-t border-forest-800/8">
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex items-center gap-1.5 font-semibold">
-                        <span className="w-2.5 h-2.5 rounded-full bg-forest-800" />
-                        Confirmed Slots
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 font-semibold">
-                        <span className="w-2.5 h-2.5 rounded-full bg-tangerine-500" />
-                        Pending
-                      </span>
-                    </div>
-                    <span className="font-extrabold text-forest-950 tabular-nums">
-                      {graphTotal} booked slot{graphTotal === 1 ? '' : 's'}
-                    </span>
-                  </div>
+                  {perfViewMode === 'graph' ? (
+                    <>
+                      {hi && (
+                        <div className="sm:hidden flex items-center justify-between gap-2 bg-cream-50 border border-forest-800/10 rounded-xl px-3 py-1.5 tabular-nums">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800/65">
+                            {hi.label}
+                          </span>
+                          <span className="font-display font-extrabold text-xs text-forest-950">
+                            {hi.confirmed} Confirmed{' '}
+                            <span className="text-tangerine-600 font-sans text-[11px]">
+                              · {hi.pending} Pend
+                            </span>
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="relative w-full aspect-[460/220] sm:aspect-auto sm:h-64 select-none overflow-hidden">
+                        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full">
+                          <defs>
+                            <linearGradient id="confFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="#0EA5E9" stopOpacity="0.24" />
+                              <stop offset="100%" stopColor="#072B5C" stopOpacity="0.02" />
+                            </linearGradient>
+                          </defs>
+
+                          {yTicks.map((v) => (
+                            <g key={v}>
+                              <line
+                                x1={padL}
+                                y1={toY(v)}
+                                x2={W - padR}
+                                y2={toY(v)}
+                                stroke="#072B5C"
+                                strokeOpacity="0.09"
+                                strokeDasharray="3 3"
+                              />
+                              <text
+                                x={padL - 8}
+                                y={toY(v) + 3.5}
+                                textAnchor="end"
+                                fontSize="10.5"
+                                fill="#041E42"
+                                opacity="0.58"
+                                fontWeight="600"
+                              >
+                                {v}
+                              </text>
+                            </g>
+                          ))}
+
+                          <path d={confArea} fill="url(#confFill)" />
+                          <path
+                            d={pendPath}
+                            fill="none"
+                            stroke="#D45D00"
+                            strokeWidth="2"
+                            strokeDasharray="4 3"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={confPath}
+                            fill="none"
+                            stroke="#072B5C"
+                            strokeWidth="2.6"
+                            strokeLinecap="round"
+                          />
+
+                          <line
+                            x1={hiX}
+                            y1={padT}
+                            x2={hiX}
+                            y2={padT + plotH}
+                            stroke="#0EA5E9"
+                            strokeOpacity="0.38"
+                            strokeWidth="1.5"
+                          />
+
+                          {graphPoints.map((p, i) => (
+                            <g
+                              key={p.label}
+                              onClick={() => setActivePointIdx(i)}
+                              className="cursor-pointer"
+                            >
+                              <circle
+                                cx={toX(i)}
+                                cy={toY(p.confirmed)}
+                                r={i === resolvedIdx ? 5.5 : 3.5}
+                                fill={i === resolvedIdx ? '#072B5C' : '#F4F8FC'}
+                                stroke="#072B5C"
+                                strokeWidth="2"
+                              />
+                              <circle cx={toX(i)} cy={toY(p.confirmed)} r="16" fill="transparent" />
+                              <text
+                                x={toX(i)}
+                                y={H - 7}
+                                textAnchor="middle"
+                                fontSize="11"
+                                fill="#041E42"
+                                opacity={i === resolvedIdx ? 1 : 0.62}
+                                fontWeight={i === resolvedIdx ? '800' : '600'}
+                              >
+                                {p.label}
+                              </text>
+                            </g>
+                          ))}
+                        </svg>
+
+                        {hi && (
+                          <div
+                            className="hidden sm:block pointer-events-none absolute top-0.5 bg-white/95 border border-forest-800/12 rounded-2xl px-3 py-1.5 shadow-card max-w-[195px]"
+                            style={{ left: `${hiPctX}%`, transform: 'translateX(-50%)' }}
+                          >
+                            <p className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800/60">
+                              {hi.label}
+                            </p>
+                            <p className="font-display font-extrabold text-sm text-forest-950 leading-tight whitespace-nowrap tabular-nums">
+                              {hi.confirmed} Confirmed{' '}
+                              <span className="text-tangerine-600 font-sans text-[11px]">
+                                · {hi.pending} Pend
+                              </span>
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-forest-800/65 pt-1 border-t border-forest-800/8">
+                        <div className="flex items-center gap-3">
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <span className="w-2.5 h-2.5 rounded-full bg-forest-800" />
+                            Confirmed Slots
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <span className="w-2.5 h-2.5 rounded-full bg-tangerine-500" />
+                            Pending
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+                          <span className="font-extrabold text-forest-950">
+                            {graphTotal} booked slot{graphTotal === 1 ? '' : 's'}
+                          </span>
+                          <span className="text-forest-800/30" aria-hidden="true">·</span>
+                          <span className="font-extrabold text-emerald-700">
+                            {graphOccupancy.emptySlots} empty slot{graphOccupancy.emptySlots === 1 ? '' : 's'}
+                          </span>
+                          {graphOccupancy.blockedCount > 0 && (
+                            <>
+                              <span className="text-forest-800/30" aria-hidden="true">·</span>
+                              <span className="font-bold text-slate-600">
+                                {graphOccupancy.blockedCount} blocked
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="sm:h-64 flex flex-col justify-between gap-2 overflow-y-auto">
+                        {!resolvedTableCourt ? (
+                          <div className="h-full min-h-[160px] bg-cream-50 border border-forest-800/10 rounded-2xl p-6 flex items-center justify-center text-center text-xs font-semibold text-forest-800/65">
+                            No courts configured yet.
+                          </div>
+                        ) : !resolvedTableCourt.active ? (
+                          <div className="h-full min-h-[160px] bg-slate-100 border border-slate-300 rounded-2xl p-6 flex flex-col items-center justify-center text-center space-y-1">
+                            <p className="font-display font-bold text-sm text-slate-800">
+                              {resolvedTableCourt.name} is currently closed
+                            </p>
+                            <p className="text-xs font-semibold text-slate-600">
+                              Reactivate this court in Venue Settings to open its slots.
+                            </p>
+                          </div>
+                        ) : (
+                          ([
+                            {
+                              title: 'Morning · 5 AM – 8 AM',
+                              hours: MORNING_HOURS,
+                              gridClass: 'grid-cols-3',
+                            },
+                            {
+                              title: 'Afternoon & Evening · 4 PM – 12 AM',
+                              hours: EVENING_HOURS,
+                              gridClass: 'grid-cols-2 sm:grid-cols-4',
+                            },
+                          ] as const).map((session, sIdx) => (
+                            <div key={session.title} className="space-y-1.5">
+                              {sIdx > 0 && (
+                                <div className="flex items-center gap-2 text-[9.5px] font-bold uppercase tracking-wider text-forest-800/45 leading-none pb-0.5">
+                                  <span className="flex-1 h-px bg-forest-800/12" />
+                                  <span>Closed 8 AM – 4 PM</span>
+                                  <span className="flex-1 h-px bg-forest-800/12" />
+                                </div>
+                              )}
+                              <div className="flex items-center justify-between gap-2 px-0.5 leading-none">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800/70">
+                                  {session.title}
+                                </span>
+                                <span className="text-[10px] font-semibold text-forest-800/50 tabular-nums">
+                                  {resolvedTableCourt.name} · ₱{resolvedTableCourt.rate}/hr
+                                </span>
+                              </div>
+                              <div className={`grid ${session.gridClass} gap-1.5`}>
+                                {session.hours.map((hr) => {
+                                  const booking = tableBookingByHour.get(hr);
+                                  const block = tableBlockByHour.get(hr);
+                                  const timeLabel = formatCompactBoxRange(hr);
+
+                                  if (booking) {
+                                    const isConfirmed = booking.status === 'Confirmed';
+                                    return (
+                                      <button
+                                        key={`box-${hr}`}
+                                        type="button"
+                                        onClick={() => onInspectBooking(booking)}
+                                        title={`${formatHourRange(hr)} · ${isConfirmed ? 'Booked' : 'Verifying'} by ${booking.playerName}${booking.isWalkIn ? ' (Walk-In)' : ''}`}
+                                        className={`h-[54px] rounded-xl border px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 text-center transition cursor-pointer ${
+                                          isConfirmed
+                                            ? 'bg-red-100 hover:bg-red-200/80 border-red-300 text-red-950'
+                                            : 'bg-amber-100 hover:bg-amber-200/80 border-amber-300 text-amber-950'
+                                        }`}
+                                      >
+                                        <span className="text-[10.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                          {timeLabel}
+                                        </span>
+                                        <span
+                                          className={`text-[9.5px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md leading-none ${
+                                            isConfirmed
+                                              ? 'bg-red-600 text-white'
+                                              : 'bg-amber-600 text-white'
+                                          }`}
+                                        >
+                                          {isConfirmed ? 'Booked' : 'Verifying'}
+                                        </span>
+                                      </button>
+                                    );
+                                  }
+
+                                  if (block) {
+                                    const reason = block.reason || 'Maintenance';
+                                    return (
+                                      <div
+                                        key={`box-${hr}`}
+                                        title={`${formatHourRange(hr)} · Blocked: ${reason}`}
+                                        className="h-[54px] rounded-xl border border-slate-300 bg-slate-200/80 text-slate-800 px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 text-center"
+                                      >
+                                        <span className="text-[10.5px] font-bold tabular-nums leading-none whitespace-nowrap text-slate-700">
+                                          {timeLabel}
+                                        </span>
+                                        <span className="text-[9.5px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md leading-none bg-slate-600 text-white">
+                                          Blocked
+                                        </span>
+                                      </div>
+                                    );
+                                  }
+
+                                  return (
+                                    <div
+                                      key={`box-${hr}`}
+                                      title={`${formatHourRange(hr)} · Empty (${resolvedTableCourt.name} · ₱${resolvedTableCourt.rate}/hr)`}
+                                      className="h-[54px] rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-950 px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 text-center"
+                                    >
+                                      <span className="text-[10.5px] font-bold tabular-nums leading-none whitespace-nowrap text-emerald-900">
+                                        {timeLabel}
+                                      </span>
+                                      <span className="text-[9.5px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md leading-none bg-emerald-600 text-white">
+                                        Empty
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-forest-800/65 pt-1 border-t border-forest-800/8">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
+                            Booked
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                            Verifying
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+                            Empty
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold">
+                            <span className="w-2.5 h-2.5 rounded-full bg-slate-500" />
+                            Blocked
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+                          <span className="font-extrabold text-forest-950">
+                            {tableCourtOccupancy.bookedCount} booked slot{tableCourtOccupancy.bookedCount === 1 ? '' : 's'}
+                          </span>
+                          <span className="text-forest-800/30" aria-hidden="true">·</span>
+                          <span className="font-extrabold text-emerald-700">
+                            {tableCourtOccupancy.emptySlots} empty slot{tableCourtOccupancy.emptySlots === 1 ? '' : 's'}
+                          </span>
+                          {tableCourtOccupancy.blockedCount > 0 && (
+                            <>
+                              <span className="text-forest-800/30" aria-hidden="true">·</span>
+                              <span className="font-bold text-slate-600">
+                                {tableCourtOccupancy.blockedCount} blocked
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -2031,10 +2454,18 @@ export function AdminView({
                     </span>
                     <span
                       className={`text-[10.5px] font-extrabold ${
-                        isSafeRasterDataUrl(gcashQrData) ? 'text-sage-600' : 'text-forest-800/55'
+                        isSafeRasterDataUrl(gcashQrData)
+                          ? 'text-sage-600'
+                          : qrLoading
+                            ? 'text-blue-600'
+                            : 'text-forest-800/55'
                       }`}
                     >
-                      {isSafeRasterDataUrl(gcashQrData) ? 'QR Active' : 'No QR Uploaded'}
+                      {isSafeRasterDataUrl(gcashQrData)
+                        ? 'QR Active'
+                        : qrLoading
+                          ? 'Loading QR...'
+                          : 'No QR Uploaded'}
                     </span>
                   </div>
 
@@ -2076,6 +2507,11 @@ export function AdminView({
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-contain rounded-md"
                         />
+                      ) : qrLoading ? (
+                        <div className="flex flex-col items-center justify-center text-blue-600/70 gap-1 animate-pulse">
+                          <QrCode className="w-6 h-6" />
+                          <span className="text-[9.5px] font-bold">Loading QR...</span>
+                        </div>
                       ) : (
                         <div className="flex flex-col items-center justify-center text-forest-800/40 gap-1">
                           <QrCode className="w-6 h-6" />
@@ -2088,19 +2524,27 @@ export function AdminView({
                         Upload your official GCash QR picture (PNG, JPG, or WebP).
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap">
+                        <label
+                          className={`min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 transition whitespace-nowrap ${
+                            gcashQrBusy || qrLoading
+                              ? 'opacity-50 pointer-events-none cursor-not-allowed'
+                              : 'cursor-pointer'
+                          }`}
+                        >
                           <Upload className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {gcashQrBusy
                               ? 'Optimizing...'
-                              : isSafeRasterDataUrl(gcashQrData)
-                                ? 'Replace QR'
-                                : 'Upload QR'}
+                              : qrLoading
+                                ? 'Loading...'
+                                : isSafeRasterDataUrl(gcashQrData)
+                                  ? 'Replace QR'
+                                  : 'Upload QR'}
                           </span>
                           <input
                             type="file"
                             accept="image/png,image/jpeg,image/webp"
-                            disabled={gcashQrBusy}
+                            disabled={gcashQrBusy || qrLoading}
                             onChange={(e) => {
                               void handleQrFileChange('gcash', e);
                             }}
@@ -2110,12 +2554,12 @@ export function AdminView({
                         {isSafeRasterDataUrl(gcashQrData) && (
                           <button
                             type="button"
-                            disabled={gcashQrBusy}
+                            disabled={gcashQrBusy || qrLoading}
                             onClick={() => {
                               setGcashQrData('');
                               setGcashQrError(null);
                             }}
-                            className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-white hover:bg-clay-100 border border-forest-800/15 hover:border-clay-500/30 text-clay-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+                            className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-white hover:bg-clay-100 border border-forest-800/15 hover:border-clay-500/30 disabled:opacity-50 text-clay-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
                           >
                             <Trash2 className="w-3.5 h-3.5 shrink-0" />
                             <span>Remove</span>
@@ -2137,10 +2581,18 @@ export function AdminView({
                     </span>
                     <span
                       className={`text-[10.5px] font-extrabold ${
-                        isSafeRasterDataUrl(maribankQrData) ? 'text-sage-600' : 'text-forest-800/55'
+                        isSafeRasterDataUrl(maribankQrData)
+                          ? 'text-sage-600'
+                          : qrLoading
+                            ? 'text-tangerine-600'
+                            : 'text-forest-800/55'
                       }`}
                     >
-                      {isSafeRasterDataUrl(maribankQrData) ? 'QR Active' : 'No QR Uploaded'}
+                      {isSafeRasterDataUrl(maribankQrData)
+                        ? 'QR Active'
+                        : qrLoading
+                          ? 'Loading QR...'
+                          : 'No QR Uploaded'}
                     </span>
                   </div>
 
@@ -2182,6 +2634,11 @@ export function AdminView({
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-contain rounded-md"
                         />
+                      ) : qrLoading ? (
+                        <div className="flex flex-col items-center justify-center text-tangerine-600/75 gap-1 animate-pulse">
+                          <QrCode className="w-6 h-6" />
+                          <span className="text-[9.5px] font-bold">Loading QR...</span>
+                        </div>
                       ) : (
                         <div className="flex flex-col items-center justify-center text-forest-800/40 gap-1">
                           <QrCode className="w-6 h-6" />
@@ -2194,19 +2651,27 @@ export function AdminView({
                         Upload your official MariBank QR picture (PNG, JPG, or WebP).
                       </p>
                       <div className="flex flex-wrap items-center gap-2">
-                        <label className="min-h-[34px] px-3 py-1.5 rounded-xl bg-tangerine-500 hover:bg-tangerine-600 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap">
+                        <label
+                          className={`min-h-[34px] px-3 py-1.5 rounded-xl bg-tangerine-500 hover:bg-tangerine-600 text-white text-[11px] font-extrabold inline-flex items-center gap-1.5 transition whitespace-nowrap ${
+                            maribankQrBusy || qrLoading
+                              ? 'opacity-50 pointer-events-none cursor-not-allowed'
+                              : 'cursor-pointer'
+                          }`}
+                        >
                           <Upload className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {maribankQrBusy
                               ? 'Optimizing...'
-                              : isSafeRasterDataUrl(maribankQrData)
-                                ? 'Replace QR'
-                                : 'Upload QR'}
+                              : qrLoading
+                                ? 'Loading...'
+                                : isSafeRasterDataUrl(maribankQrData)
+                                  ? 'Replace QR'
+                                  : 'Upload QR'}
                           </span>
                           <input
                             type="file"
                             accept="image/png,image/jpeg,image/webp"
-                            disabled={maribankQrBusy}
+                            disabled={maribankQrBusy || qrLoading}
                             onChange={(e) => {
                               void handleQrFileChange('maribank', e);
                             }}
@@ -2216,12 +2681,12 @@ export function AdminView({
                         {isSafeRasterDataUrl(maribankQrData) && (
                           <button
                             type="button"
-                            disabled={maribankQrBusy}
+                            disabled={maribankQrBusy || qrLoading}
                             onClick={() => {
                               setMaribankQrData('');
                               setMaribankQrError(null);
                             }}
-                            className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-white hover:bg-clay-100 border border-forest-800/15 hover:border-clay-500/30 text-clay-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+                            className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-white hover:bg-clay-100 border border-forest-800/15 hover:border-clay-500/30 disabled:opacity-50 text-clay-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
                           >
                             <Trash2 className="w-3.5 h-3.5 shrink-0" />
                             <span>Remove</span>
@@ -2263,7 +2728,7 @@ export function AdminView({
                   )}
                   <button
                     type="button"
-                    disabled={isSetupBusy('settings') || gcashQrBusy || maribankQrBusy}
+                    disabled={isSetupBusy('settings') || gcashQrBusy || maribankQrBusy || qrLoading}
                     onClick={() =>
                       runSetupTask('settings', async () => {
                         const payload: Settings = {
@@ -2295,7 +2760,11 @@ export function AdminView({
                         : 'bg-forest-800 hover:bg-forest-900 text-cream-50'
                     }`}
                   >
-                    {isSetupBusy('settings') ? 'Saving...' : 'Save Payment Details'}
+                    {isSetupBusy('settings')
+                      ? 'Saving...'
+                      : qrLoading
+                        ? 'Loading QR...'
+                        : 'Save Payment Details'}
                   </button>
                 </div>
               </div>

@@ -152,6 +152,14 @@ export function fetchPublicVenue(date: string, today: string) {
   }>(`/api/venue?date=${encodeURIComponent(date)}&today=${encodeURIComponent(today)}`);
 }
 
+export function fetchPaymentQrApi() {
+  return apiFetch<{
+    gcashQrData: string;
+    maribankQrData: string;
+    updatedAt: string;
+  }>('/api/venue/qr');
+}
+
 // ---------- Customer Bookings (Name + Phone, optional Email, no password) ----------
 export function submitCustomerBookingApi(payload: {
   playerName: string;
