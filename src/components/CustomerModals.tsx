@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  Camera,
   Check,
   Copy,
   Download,
@@ -1130,6 +1131,27 @@ export function PromoVoucherModal({
                 ? ` · Issued ${formatExactDateTime(stampSummary.activeVoucherCreatedAt)}`
                 : ''}
             </p>
+          </div>
+
+          {/* How to Use Golden Voucher Instruction */}
+          <div className="bg-cream-100/90 border border-gold-400/60 rounded-2xl p-3 sm:p-3.5 text-[11px] sm:text-xs text-forest-900 space-y-1.5">
+            <p className="font-extrabold text-forest-950 inline-flex items-center gap-1.5">
+              <Camera className="w-3.5 h-3.5 text-gold-700 shrink-0" />
+              <span>How to Use Your Golden Voucher</span>
+            </p>
+            <ol className="list-decimal list-inside space-y-1 text-forest-900/85 leading-relaxed">
+              <li>
+                <strong className="text-forest-950">Take a screenshot</strong> of this Golden
+                Voucher (with your unique code visible) before passing it to admin.
+              </li>
+              <li>
+                On your future booking,{' '}
+                <strong className="text-forest-950">
+                  upload the screenshot in the Checkout receipt upload field
+                </strong>{' '}
+                to redeem your voucher.
+              </li>
+            </ol>
           </div>
 
           {pendingClaim ? (

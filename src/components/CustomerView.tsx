@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   Award,
   Calendar,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -973,6 +974,18 @@ export function CustomerView({
                                 Code:{' '}
                                 <span className="font-mono font-extrabold text-forest-950">
                                   {stampSummary.activeVoucherCode}
+                                </span>
+                              </p>
+                              <p className="text-[11px] text-forest-900/85 leading-snug bg-gold-50/90 border border-gold-400/50 rounded-xl px-2.5 py-2 flex items-start gap-1.5 mt-1.5">
+                                <Camera className="w-3.5 h-3.5 text-gold-700 shrink-0 mt-0.5" />
+                                <span>
+                                  <strong className="text-forest-950">How to use:</strong>{' '}
+                                  Screenshot your Golden Voucher before passing to admin, then
+                                  upload it in the{' '}
+                                  <strong className="text-forest-950">
+                                    Checkout receipt upload field
+                                  </strong>{' '}
+                                  on your future booking.
                                 </span>
                               </p>
                               {wasRejected && (
