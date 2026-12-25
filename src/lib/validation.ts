@@ -112,6 +112,20 @@ export function formatCompactHourRange(h: number): string {
   return formatCompactSpanRange(h, h + 1);
 }
 
+export function formatMiniHourRange(h: number): string {
+  const startNorm = ((h % 24) + 24) % 24;
+  const endNorm = (((h + 1) % 24) + 24) % 24;
+  const h12 = (n: number) => (n % 12 === 0 ? 12 : n % 12);
+  const endSfx = endNorm >= 12 ? 'P' : 'A';
+  return `${h12(startNorm)}–${h12(endNorm)}${endSfx}`;
+}
+
+export function getFirstName(fullName?: string | null): string {
+  const cleaned = String(fullName || '').trim();
+  if (!cleaned) return '';
+  return cleaned.split(/\s+/)[0] || '';
+}
+
 export function getBookingEndHour(booking: Pick<Booking, 'slots'>): number {
   if (!booking.slots || booking.slots.length === 0) return 24;
   return Math.max(...booking.slots.map((s) => s.hour)) + 1;

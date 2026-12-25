@@ -52,6 +52,7 @@ import {
   formatExactDateTime,
   formatHourRange,
   formatShortHour,
+  getFirstName,
   getTodayISO,
   isSafeRasterDataUrl,
   MONTH_NAMES,
@@ -1846,30 +1847,46 @@ export function AdminView({
 
                                   if (booking) {
                                     const isConfirmed = booking.status === 'Confirmed';
+                                    const firstName = isConfirmed
+                                      ? getFirstName(booking.playerName)
+                                      : '';
                                     return (
                                       <button
                                         key={`box-${hr}`}
                                         type="button"
                                         onClick={() => onInspectBooking(booking)}
                                         title={`${formatHourRange(hr)} · ${isConfirmed ? 'Booked' : 'Verifying'} by ${booking.playerName}${booking.isWalkIn ? ' (Walk-In)' : ''}`}
-                                        className={`h-[54px] rounded-xl border px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 text-center transition cursor-pointer ${
+                                        className={`h-[54px] min-w-0 overflow-hidden rounded-xl border px-1.5 flex flex-col items-center justify-center text-center transition cursor-pointer ${
                                           isConfirmed
-                                            ? 'bg-red-100 hover:bg-red-200/80 border-red-300 text-red-950'
-                                            : 'bg-amber-100 hover:bg-amber-200/80 border-amber-300 text-amber-950'
+                                            ? `bg-red-100 hover:bg-red-200/80 border-red-300 text-red-950 ${
+                                                firstName ? 'py-1 gap-[2px]' : 'py-1.5 gap-1'
+                                              }`
+                                            : 'bg-amber-100 hover:bg-amber-200/80 border-amber-300 text-amber-950 py-1.5 gap-1'
                                         }`}
                                       >
-                                        <span className="text-[10.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                        <span
+                                          className={`font-bold tabular-nums leading-none whitespace-nowrap ${
+                                            isConfirmed && firstName ? 'text-[10px]' : 'text-[10.5px]'
+                                          }`}
+                                        >
                                           {timeLabel}
                                         </span>
                                         <span
-                                          className={`text-[9.5px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md leading-none ${
+                                          className={`font-extrabold uppercase tracking-wide px-1.5 rounded-md leading-none ${
                                             isConfirmed
-                                              ? 'bg-red-600 text-white'
-                                              : 'bg-amber-600 text-white'
+                                              ? `bg-red-600 text-white ${
+                                                  firstName ? 'text-[8.5px] py-[2px]' : 'text-[9.5px] py-0.5'
+                                                }`
+                                              : 'bg-amber-600 text-white text-[9.5px] py-0.5'
                                           }`}
                                         >
                                           {isConfirmed ? 'Booked' : 'Verifying'}
                                         </span>
+                                        {isConfirmed && firstName && (
+                                          <span className="text-[9px] font-semibold text-red-900/80 leading-none truncate max-w-full">
+                                            {firstName}
+                                          </span>
+                                        )}
                                       </button>
                                     );
                                   }

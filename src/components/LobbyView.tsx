@@ -1,14 +1,22 @@
 import { ArrowRight, Info, Lock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CourtsideFullLogo } from './BrandMark';
 import {
   type BlockedSlot,
   type Court,
   DEFAULT_COURTS,
+  EVENING_HOURS,
   HOURS,
+  MORNING_HOURS,
   type SlotAvailability,
 } from '../types';
-import { formatDisplayDate, formatRateRange, formatShortHour, getTodayISO } from '../lib/validation';
+import {
+  formatDisplayDate,
+  formatHourRange,
+  formatMiniHourRange,
+  formatRateRange,
+  getTodayISO,
+} from '../lib/validation';
 
 interface LobbyViewProps {
   courts: Court[];
@@ -52,19 +60,45 @@ export function LobbyView({
   }, []);
 
   const { today, nowHour } = clock;
-  const displayCourts = courts.length > 0 ? courts : courtsLoaded ? DEFAULT_COURTS : [];
-  const activeCourts = displayCourts.filter((c) => c.active);
+  const displayCourts = useMemo(
+    () => (courts.length > 0 ? courts : courtsLoaded ? DEFAULT_COURTS : []),
+    [courts, courtsLoaded],
+  );
+  const activeCourts = useMemo(() => displayCourts.filter((c) => c.active), [displayCourts]);
   const rateRange = formatRateRange(displayCourts);
 
-  const remainingPool = HOURS.filter((h) => h >= nowHour);
-  const maxRemaining = Math.max(1, remainingPool.length);
+  const { lockByCourtHour, blockByCourtHour, totalOpenUpcoming, hasEndedSlots } = useMemo(() => {
+    const lockMap = new Map<string, SlotAvailability>();
+    for (const lk of todayLocks) {
+      lockMap.set(`${lk.courtId}::${lk.hour}`, lk);
+    }
+    const blockMap = new Map<string, BlockedSlot>();
+    for (const bl of todayBlocks) {
+      blockMap.set(`${bl.courtId}::${bl.hour}`, bl);
+    }
 
-  const isSlotOpen = (court: Court, hour: number): boolean => {
-    if (!court.active) return false;
-    if (todayBlocks.some((b) => b.courtId === court.id && b.hour === hour)) return false;
-    if (todayLocks.some((l) => l.courtId === court.id && l.hour === hour)) return false;
-    return true;
-  };
+    let openTotal = 0;
+    let endedFlag = false;
+    for (const hr of HOURS) {
+      if (hr < nowHour) {
+        endedFlag = true;
+        continue;
+      }
+      for (const court of activeCourts) {
+        const key = `${court.id}::${hr}`;
+        if (!lockMap.has(key) && !blockMap.has(key)) {
+          openTotal += 1;
+        }
+      }
+    }
+
+    return {
+      lockByCourtHour: lockMap,
+      blockByCourtHour: blockMap,
+      totalOpenUpcoming: openTotal,
+      hasEndedSlots: endedFlag,
+    };
+  }, [activeCourts, todayLocks, todayBlocks, nowHour]);
 
   return (
     <section
@@ -275,147 +309,268 @@ export function LobbyView({
                     Hours Available Today
                   </h2>
                 </div>
-                <span className="text-[10.5px] sm:text-[11px] font-bold text-forest-950 glass-white px-2.5 sm:px-3 py-1 rounded-full shrink-0">
+                <span className="text-[10.5px] sm:text-[11px] font-bold bg-forest-800 text-white shadow-sm px-2.5 sm:px-3 py-1 rounded-full shrink-0">
                   {formatDisplayDate(today)}
                 </span>
               </div>
 
-              {/* Sole Chart Grid: compact stacked cards on phones; strictly non-interactive cards */}
+              {/* Side-by-Side Court #1 & Court #2 Brief Availability Tables (Read-Only) */}
               <div
-                aria-label="Live court availability chart"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3.5 lg:max-h-[380px] lg:overflow-y-auto lg:pr-0.5"
+                aria-label="Live court availability tables"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 lg:max-h-[400px] lg:overflow-y-auto lg:pr-0.5"
               >
                 {!courtsLoaded && courts.length === 0 ? (
                   <>
-                    <div className="glass-card rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 h-36 sm:h-44 animate-pulse" />
-                    <div className="glass-card rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 h-36 sm:h-44 animate-pulse" />
+                    <div className="glass-card rounded-2xl sm:rounded-3xl p-3 h-48 sm:h-52 animate-pulse" />
+                    <div className="glass-card rounded-2xl sm:rounded-3xl p-3 h-48 sm:h-52 animate-pulse" />
                   </>
                 ) : (
-                  displayCourts.map((court) => {
-                    const openHours = court.active
-                      ? remainingPool.filter((h) => isSlotOpen(court, h))
-                      : [];
-                    const hrsLeft = openHours.length;
-                    const nextHourText = !court.active
-                      ? 'Maintenance'
-                      : remainingPool.length === 0
-                        ? 'Opens 5 AM'
-                        : hrsLeft > 0
-                          ? `Next: ${formatShortHour(openHours[0])}`
-                          : 'Fully booked';
-                    const pct =
-                      court.active && remainingPool.length > 0
-                        ? Math.round((hrsLeft / maxRemaining) * 100)
-                        : 0;
-                    const statusLabel = !court.active
-                      ? 'Closed'
-                      : remainingPool.length === 0
-                        ? 'Ended'
-                        : hrsLeft > 0
-                          ? 'Ready'
-                          : 'Full';
-                    const statusStyle =
-                      !court.active || hrsLeft === 0
-                        ? 'text-clay-600'
-                        : 'text-sage-600';
-
-                    return (
-                      <div
-                        key={court.id}
-                        className="glass-card rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 shadow-card text-left flex flex-col justify-between gap-2 sm:gap-2.5 select-none"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-display font-bold text-[15px] sm:text-base text-forest-950 truncate">
-                            {court.name}
-                          </span>
-                          <span className={`text-[11px] font-extrabold shrink-0 ${statusStyle}`}>
-                            {statusLabel}
-                          </span>
-                        </div>
-
-                        {/* Stylized Pickleball Court Diagram (Static Read-Only Visual) */}
-                        <div className="relative rounded-xl sm:rounded-2xl bg-forest-800 p-2 sm:p-2.5 border border-forest-900 overflow-hidden shadow-inner">
-                          <svg
-                            className="w-full h-14 sm:h-16 lg:h-[74px] text-cream-100/90"
-                            viewBox="0 0 180 86"
-                            fill="none"
-                            xmlns="http://www.w3.org/2000/svg"
-                            aria-hidden="true"
-                          >
-                            <rect
-                              x="6"
-                              y="6"
-                              width="168"
-                              height="74"
-                              rx="4"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              fill="#0B4684"
-                              fillOpacity="0.88"
-                            />
-                            <rect x="62" y="6" width="56" height="74" fill="#38BDF8" fillOpacity="0.20" />
-                            <line x1="62" y1="6" x2="62" y2="80" stroke="currentColor" strokeWidth="1.8" />
-                            <line x1="118" y1="6" x2="118" y2="80" stroke="currentColor" strokeWidth="1.8" />
-                            <line x1="6" y1="43" x2="62" y2="43" stroke="currentColor" strokeWidth="1.6" />
-                            <line x1="118" y1="43" x2="174" y2="43" stroke="currentColor" strokeWidth="1.6" />
-                            <line
-                              x1="90"
-                              y1="2"
-                              x2="90"
-                              y2="84"
-                              stroke="#A3E635"
-                              strokeWidth="2.4"
-                              strokeDasharray="4 3"
-                            />
-                          </svg>
-                          <span className="absolute bottom-1 right-1.5 px-1.5 py-0.5 rounded-md bg-forest-950/75 text-[9.5px] sm:text-[10px] font-bold text-cream-100 leading-none tabular-nums">
-                            ₱{court.rate}/hr
-                          </span>
-                        </div>
-
-                        {/* Hours Left Availability Bar */}
-                        <div className="space-y-1.5">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <div className="flex items-baseline gap-1.5">
-                              <span
-                                className={`font-display font-extrabold text-xl sm:text-2xl leading-none tabular-nums ${
-                                  hrsLeft > 0 ? 'text-forest-950' : 'text-clay-600'
-                                }`}
-                              >
-                                {hrsLeft}
-                              </span>
-                              <span className="text-[11px] sm:text-xs font-bold text-forest-800/75">
-                                {hrsLeft === 1 ? 'hr left' : 'hrs left'}
-                              </span>
-                            </div>
-                            <span
-                              className={`text-[11px] font-bold truncate ${
-                                hrsLeft > 0 ? 'text-forest-800' : 'text-forest-800/60'
-                              }`}
-                            >
-                              {nextHourText}
-                            </span>
-                          </div>
-                          <div
-                            className="w-full h-1.5 sm:h-2 rounded-full bg-cream-200/90 overflow-hidden"
-                            role="progressbar"
-                            aria-valuenow={pct}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-label={`${court.name} availability today`}
-                          >
-                            <div
-                              className={`h-full rounded-full transition-all duration-300 ${
-                                hrsLeft > 0 ? 'bg-forest-800' : 'bg-clay-500/50'
-                              }`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
+                  displayCourts.map((court) => (
+                    <div
+                      key={court.id}
+                      className="glass-card rounded-2xl sm:rounded-3xl p-2.5 sm:p-3 shadow-card text-left flex flex-col justify-between gap-2 select-none min-w-0"
+                    >
+                      {/* Card Title */}
+                      <div className="flex items-center justify-between gap-2 px-0.5">
+                        <span className="inline-flex items-center px-3 py-0.5 rounded-full bg-forest-800 text-cream-50 font-display font-bold text-xs sm:text-[13px] tracking-wide shadow-sm truncate max-w-full">
+                          {court.name}
+                        </span>
                       </div>
-                    );
-                  })
+
+                      {/* Mini Availability Table Body */}
+                      {!court.active ? (
+                        <div className="flex-1 min-h-[146px] rounded-xl bg-slate-100/90 border border-slate-300/80 px-3 py-4 flex flex-col items-center justify-center text-center gap-0.5">
+                          <span className="text-xs font-extrabold text-slate-800">Closed</span>
+                          <span className="text-[10.5px] font-semibold text-slate-600">
+                            Under maintenance
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {/* Morning: 3-column mini grid */}
+                          <div className="space-y-1">
+                            <p className="text-[9px] font-extrabold uppercase tracking-wider text-forest-800/60 px-0.5 leading-none">
+                              Morning · 5–8 AM
+                            </p>
+                            <div className="grid grid-cols-3 gap-1">
+                              {MORNING_HOURS.map((hr) => {
+                                const timeShort = formatMiniHourRange(hr);
+                                const fullRange = formatHourRange(hr);
+                                const key = `${court.id}::${hr}`;
+                                const isEnded = hr < nowHour;
+
+                                if (isEnded) {
+                                  return (
+                                    <div
+                                      key={`m-${court.id}-${hr}`}
+                                      title={`${court.name} · ${fullRange} · Ended`}
+                                      className="h-[34px] sm:h-[36px] min-w-0 rounded-lg border border-forest-800/10 bg-cream-100/75 text-forest-800/40 px-0.5 flex flex-col items-center justify-center gap-[2px] text-center"
+                                    >
+                                      <span className="text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                        {timeShort}
+                                      </span>
+                                      <span className="text-[7.5px] font-extrabold uppercase tracking-tight leading-none text-forest-800/45">
+                                        Ended
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                const lock = lockByCourtHour.get(key);
+                                if (lock) {
+                                  const isConfirmed = lock.status === 'Confirmed';
+                                  return (
+                                    <div
+                                      key={`m-${court.id}-${hr}`}
+                                      title={`${court.name} · ${fullRange} · ${isConfirmed ? 'Booked' : 'Verifying'}`}
+                                      className={`h-[34px] sm:h-[36px] min-w-0 rounded-lg border px-0.5 flex flex-col items-center justify-center gap-[2px] text-center ${
+                                        isConfirmed
+                                          ? 'bg-red-100 border-red-300 text-red-950'
+                                          : 'bg-amber-100 border-amber-300 text-amber-950'
+                                      }`}
+                                    >
+                                      <span className="text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                        {timeShort}
+                                      </span>
+                                      <span
+                                        className={`text-[7.5px] font-extrabold uppercase tracking-tight leading-none ${
+                                          isConfirmed ? 'text-red-700' : 'text-amber-700'
+                                        }`}
+                                      >
+                                        {isConfirmed ? 'Booked' : 'Verifying'}
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                if (blockByCourtHour.has(key)) {
+                                  return (
+                                    <div
+                                      key={`m-${court.id}-${hr}`}
+                                      title={`${court.name} · ${fullRange} · Blocked`}
+                                      className="h-[34px] sm:h-[36px] min-w-0 rounded-lg border border-slate-300 bg-slate-200/85 text-slate-800 px-0.5 flex flex-col items-center justify-center gap-[2px] text-center"
+                                    >
+                                      <span className="text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap text-slate-700">
+                                        {timeShort}
+                                      </span>
+                                      <span className="text-[7.5px] font-extrabold uppercase tracking-tight leading-none text-slate-600">
+                                        Blocked
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={`m-${court.id}-${hr}`}
+                                    title={`${court.name} · ${fullRange} · Open`}
+                                    className="h-[34px] sm:h-[36px] min-w-0 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-950 px-0.5 flex flex-col items-center justify-center gap-[2px] text-center"
+                                  >
+                                    <span className="text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap text-emerald-900">
+                                      {timeShort}
+                                    </span>
+                                    <span className="text-[7.5px] font-extrabold uppercase tracking-tight leading-none text-emerald-700">
+                                      Open
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Midday Divider */}
+                          <div className="flex items-center gap-1.5 text-[8px] font-bold uppercase tracking-wider text-forest-800/40 leading-none">
+                            <span className="flex-1 h-px bg-forest-800/12" />
+                            <span>Closed 8A–4P</span>
+                            <span className="flex-1 h-px bg-forest-800/12" />
+                          </div>
+
+                          {/* Afternoon & Evening: 4-column mini grid */}
+                          <div className="space-y-1">
+                            <p className="text-[9px] font-extrabold uppercase tracking-wider text-forest-800/60 px-0.5 leading-none">
+                              Evening · 4 PM–12 AM
+                            </p>
+                            <div className="grid grid-cols-4 gap-1">
+                              {EVENING_HOURS.map((hr) => {
+                                const timeShort = formatMiniHourRange(hr);
+                                const fullRange = formatHourRange(hr);
+                                const key = `${court.id}::${hr}`;
+                                const isEnded = hr < nowHour;
+
+                                if (isEnded) {
+                                  return (
+                                    <div
+                                      key={`e-${court.id}-${hr}`}
+                                      title={`${court.name} · ${fullRange} · Ended`}
+                                      className="h-[34px] sm:h-[36px] min-w-0 rounded-lg border border-forest-800/10 bg-cream-100/75 text-forest-800/40 px-0.5 flex flex-col items-center justify-center gap-[2px] text-center"
+                                    >
+                                      <span className="text-[9px] sm:text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                        {timeShort}
+                                      </span>
+                                      <span className="text-[7px] sm:text-[7.5px] font-extrabold uppercase tracking-tight leading-none text-forest-800/45">
+                                        Ended
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                const lock = lockByCourtHour.get(key);
+                                if (lock) {
+                                  const isConfirmed = lock.status === 'Confirmed';
+                                  return (
+                                    <div
+                                      key={`e-${court.id}-${hr}`}
+                                      title={`${court.name} · ${fullRange} · ${isConfirmed ? 'Booked' : 'Verifying'}`}
+                                      className={`h-[34px] sm:h-[36px] min-w-0 rounded-lg border px-0.5 flex flex-col items-center justify-center gap-[2px] text-center ${
+                                        isConfirmed
+                                          ? 'bg-red-100 border-red-300 text-red-950'
+                                          : 'bg-amber-100 border-amber-300 text-amber-950'
+                                      }`}
+                                    >
+                                      <span className="text-[9px] sm:text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                        {timeShort}
+                                      </span>
+                                      <span
+                                        className={`text-[7px] sm:text-[7.5px] font-extrabold uppercase tracking-tight leading-none ${
+                                          isConfirmed ? 'text-red-700' : 'text-amber-700'
+                                        }`}
+                                      >
+                                        {isConfirmed ? 'Booked' : 'Verifying'}
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                if (blockByCourtHour.has(key)) {
+                                  return (
+                                    <div
+                                      key={`e-${court.id}-${hr}`}
+                                      title={`${court.name} · ${fullRange} · Blocked`}
+                                      className="h-[34px] sm:h-[36px] min-w-0 rounded-lg border border-slate-300 bg-slate-200/85 text-slate-800 px-0.5 flex flex-col items-center justify-center gap-[2px] text-center"
+                                    >
+                                      <span className="text-[9px] sm:text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap text-slate-700">
+                                        {timeShort}
+                                      </span>
+                                      <span className="text-[7px] sm:text-[7.5px] font-extrabold uppercase tracking-tight leading-none text-slate-600">
+                                        Blocked
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={`e-${court.id}-${hr}`}
+                                    title={`${court.name} · ${fullRange} · Open`}
+                                    className="h-[34px] sm:h-[36px] min-w-0 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-950 px-0.5 flex flex-col items-center justify-center gap-[2px] text-center"
+                                  >
+                                    <span className="text-[9px] sm:text-[9.5px] font-bold tabular-nums leading-none whitespace-nowrap text-emerald-900">
+                                      {timeShort}
+                                    </span>
+                                    <span className="text-[7px] sm:text-[7.5px] font-extrabold uppercase tracking-tight leading-none text-emerald-700">
+                                      Open
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))
                 )}
+              </div>
+
+              {/* Shared Compact Legend & Upcoming Open Total Below Both Cards */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[10.5px] text-forest-800/70 select-none">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                    Open
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-red-600" />
+                    Booked
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+                    Verifying
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-semibold">
+                    <span className="w-2 h-2 rounded-full bg-slate-500" />
+                    Blocked
+                  </span>
+                  {hasEndedSlots && (
+                    <span className="inline-flex items-center gap-1 font-semibold text-forest-800/50">
+                      <span className="w-2 h-2 rounded-full bg-forest-800/20" />
+                      Ended
+                    </span>
+                  )}
+                </div>
+                <span className="font-extrabold text-emerald-700 tabular-nums whitespace-nowrap">
+                  {totalOpenUpcoming} open left
+                </span>
               </div>
             </div>
           </div>
