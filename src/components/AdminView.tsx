@@ -19,6 +19,7 @@ import {
   Settings as SettingsIcon,
   Table2,
   Trash2,
+  Unlock,
   Upload,
   X,
 } from 'lucide-react';
@@ -45,6 +46,8 @@ import {
 import {
   addDaysISO,
   compressQrImage,
+  formatCompactHourRange,
+  formatCompactSpanRange,
   formatDisplayDate,
   formatExactDateTime,
   formatHourRange,
@@ -60,6 +63,7 @@ import {
 } from '../lib/validation';
 
 const VALID_HOUR_SET = new Set<number>(HOURS);
+const BLOCK_REASON_PRESETS = ['Maintenance', 'Private Event', 'Tournament', 'Weather'];
 
 interface AdminViewProps {
   currentAdmin: AdminUser;
@@ -96,7 +100,14 @@ interface AdminViewProps {
   onAddCourt: () => Promise<void>;
   onRemoveCourt: (courtId: string) => Promise<void>;
   onAddBlock: (params: { date: string; courtId: string; hour: number; reason: string }) => Promise<void>;
+  onAddBlocksBatch: (params: {
+    date: string;
+    courtId: string;
+    hours: number[];
+    reason: string;
+  }) => Promise<boolean>;
   onRemoveBlock: (blockId: string) => Promise<void>;
+  onRemoveBlocksBatch: (ids: string[], summaryLabel?: string) => Promise<void>;
   onUpdateOwnCredentials: (payload: {
     currentPassword: string;
     newPassword?: string;
@@ -145,7 +156,9 @@ export function AdminView({
   onAddCourt,
   onRemoveCourt,
   onAddBlock,
+  onAddBlocksBatch,
   onRemoveBlock,
+  onRemoveBlocksBatch,
   onUpdateOwnCredentials,
   onAddAdminAccount,
   onRemoveAdminAccount,
@@ -198,11 +211,34 @@ export function AdminView({
   const [maribankQrData, setMaribankQrData] = useState(settings.maribankQrData || '');
   const [maribankQrBusy, setMaribankQrBusy] = useState(false);
   const [maribankQrError, setMaribankQrError] = useState<string | null>(null);
+  const [blkCalYear, setBlkCalYear] = useState(new Date().getFullYear());
+  const [blkCalMonth, setBlkCalMonth] = useState(new Date().getMonth());
   const [blkDate, setBlkDate] = useState(today);
   const [blkCourt, setBlkCourt] = useState(courts[0]?.id || '');
-  const [blkHour, setBlkHour] = useState<number>(HOURS[0]);
+  const [blkSelectedHours, setBlkSelectedHours] = useState<number[]>([]);
   const [blkReason, setBlkReason] = useState('');
+  const [blkUnlocked, setBlkUnlocked] = useState(false);
+  const [blkModalOpen, setBlkModalOpen] = useState(false);
   const resolvedBlkCourt = courts.some((c) => c.id === blkCourt) ? blkCourt : courts[0]?.id || '';
+
+  useEffect(() => {
+    if (tab !== 'setup' || !blkUnlocked) {
+      setBlkModalOpen(false);
+      setBlkSelectedHours([]);
+    }
+  }, [tab, blkUnlocked]);
+
+  useEffect(() => {
+    if (!blkModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !setupBusyMap['add-block-batch']) {
+        setBlkModalOpen(false);
+        setBlkSelectedHours([]);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [blkModalOpen, setupBusyMap]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -557,16 +593,164 @@ export function AdminView({
       };
     }, [courts, tableCourtId, selectedDate, bookings, blockedSlots, countRangeOccupancy]);
 
-  const formatCompactBoxRange = (hr: number): string => {
-    const startNorm = ((hr % 24) + 24) % 24;
-    const endNorm = (((hr + 1) % 24) + 24) % 24;
-    const sfx = (n: number) => (n >= 12 ? 'PM' : 'AM');
-    const h12 = (n: number) => (n % 12 === 0 ? 12 : n % 12);
-    if (sfx(startNorm) === sfx(endNorm)) {
-      return `${h12(startNorm)}–${h12(endNorm)} ${sfx(endNorm)}`;
+  // Block Time Slots (Maintenance / Event) Calendar & Court Box-Grid Data
+  const blkFirstDayMon = (new Date(blkCalYear, blkCalMonth, 1).getDay() + 6) % 7;
+  const blkDaysInMonth = new Date(blkCalYear, blkCalMonth + 1, 0).getDate();
+  const shiftBlkCalMonth = (delta: number) => {
+    let m = blkCalMonth + delta;
+    let y = blkCalYear;
+    if (m < 0) {
+      m = 11;
+      y -= 1;
+    } else if (m > 11) {
+      m = 0;
+      y += 1;
     }
-    return `${h12(startNorm)} ${sfx(startNorm)}–${h12(endNorm)} ${sfx(endNorm)}`;
+    setBlkCalMonth(m);
+    setBlkCalYear(y);
   };
+
+  const {
+    blkDateCounts,
+    blkDateFirstCourt,
+    resolvedBlkCourtObj,
+    blkBookingByHour,
+    blkBlockByHour,
+    blkOpenHours,
+    blkDateTotalBlocked,
+    groupedBlockedRanges,
+  } = useMemo(() => {
+    const dateCounts = new Map<string, number>();
+    const dateFirstCourt = new Map<string, string>();
+    for (const bl of blockedSlots) {
+      dateCounts.set(bl.date, (dateCounts.get(bl.date) || 0) + 1);
+      if (!dateFirstCourt.has(bl.date)) {
+        dateFirstCourt.set(bl.date, bl.courtId);
+      }
+    }
+
+    const courtObj = courts.find((c) => c.id === resolvedBlkCourt) || courts[0] || null;
+    const bookingByHour = new Map<number, Booking>();
+    const blockByHour = new Map<number, BlockedSlot>();
+
+    if (courtObj) {
+      for (const b of bookings) {
+        if (b.date !== blkDate || b.status === 'Cancelled') continue;
+        for (const s of b.slots) {
+          if (s.courtId === courtObj.id) {
+            bookingByHour.set(s.hour, b);
+          }
+        }
+      }
+      for (const bl of blockedSlots) {
+        if (bl.date === blkDate && bl.courtId === courtObj.id) {
+          blockByHour.set(bl.hour, bl);
+        }
+      }
+    }
+
+    const openHours = courtObj
+      ? HOURS.filter((h) => !blockByHour.has(h) && !bookingByHour.has(h))
+      : [];
+
+    const sortedBlocks = [...blockedSlots].sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        a.courtId.localeCompare(b.courtId) ||
+        a.hour - b.hour,
+    );
+
+    const groups: Array<{
+      key: string;
+      date: string;
+      courtId: string;
+      startHour: number;
+      endHour: number;
+      reason: string;
+      reasonKey: string;
+      ids: string[];
+    }> = [];
+
+    for (const bl of sortedBlocks) {
+      const reasonText = (bl.reason || 'Maintenance').trim() || 'Maintenance';
+      const reasonKey = reasonText.toLowerCase();
+      const prev = groups[groups.length - 1];
+      if (
+        prev &&
+        prev.date === bl.date &&
+        prev.courtId === bl.courtId &&
+        prev.reasonKey === reasonKey &&
+        (bl.hour === prev.endHour || bl.hour === prev.endHour - 1)
+      ) {
+        if (bl.hour === prev.endHour) {
+          prev.endHour = bl.hour + 1;
+        }
+        prev.ids.push(bl.id);
+      } else {
+        groups.push({
+          key: `${bl.date}::${bl.courtId}::${bl.hour}::${bl.id}`,
+          date: bl.date,
+          courtId: bl.courtId,
+          startHour: bl.hour,
+          endHour: bl.hour + 1,
+          reason: reasonText,
+          reasonKey,
+          ids: [bl.id],
+        });
+      }
+    }
+
+    return {
+      blkDateCounts: dateCounts,
+      blkDateFirstCourt: dateFirstCourt,
+      resolvedBlkCourtObj: courtObj,
+      blkBookingByHour: bookingByHour,
+      blkBlockByHour: blockByHour,
+      blkOpenHours: openHours,
+      blkDateTotalBlocked: dateCounts.get(blkDate) || 0,
+      groupedBlockedRanges: groups,
+    };
+  }, [blockedSlots, bookings, courts, blkDate, resolvedBlkCourt]);
+
+  const activeBlkSelectedHours = useMemo(
+    () => blkSelectedHours.filter((h) => !blkBlockByHour.has(h) && !blkBookingByHour.has(h)),
+    [blkSelectedHours, blkBlockByHour, blkBookingByHour],
+  );
+  const activeBlkSelectedSet = useMemo(
+    () => new Set<number>(activeBlkSelectedHours),
+    [activeBlkSelectedHours],
+  );
+
+  const toggleBlkHour = (hour: number) => {
+    setBlkSelectedHours((prev) =>
+      prev.includes(hour) ? prev.filter((h) => h !== hour) : [...prev, hour].sort((a, b) => a - b),
+    );
+  };
+
+  const openBlockDayPopup = (iso: string, preferredCourtId?: string) => {
+    const dt = parseLocalISO(iso);
+    setBlkCalYear(dt.getFullYear());
+    setBlkCalMonth(dt.getMonth());
+    setBlkDate(iso);
+    if (preferredCourtId) {
+      setBlkCourt(preferredCourtId);
+    } else {
+      const hasBlockOnCurrentCourt = blockedSlots.some(
+        (bl) => bl.date === iso && bl.courtId === resolvedBlkCourt,
+      );
+      if (!hasBlockOnCurrentCourt) {
+        const firstCourtForDay = blkDateFirstCourt.get(iso);
+        if (firstCourtForDay) {
+          setBlkCourt(firstCourtForDay);
+        }
+      }
+    }
+    setBlkSelectedHours([]);
+    setBlkUnlocked(true);
+    setBlkModalOpen(true);
+  };
+
+  const formatCompactBoxRange = formatCompactHourRange;
 
   // Graph Data
   const { graphPoints, graphSubtitle, graphOccupancy, graphTotal } = useMemo(() => {
@@ -2891,113 +3075,589 @@ export function AdminView({
               </div>
             </div>
 
-            {/* Maintenance / Event Slot Blocker */}
-            <div className="bg-white border border-forest-800/10 rounded-2xl sm:rounded-3xl p-3 sm:p-5 shadow-card space-y-3 sm:space-y-4">
-              <div>
-                <h2 className="font-display font-bold text-base sm:text-lg text-forest-950">
-                  Block Time Slots (Maintenance / Event)
-                </h2>
-                <p className="text-[11px] sm:text-xs text-forest-800/65">
-                  Blocked hours become unavailable on the customer scheduler.
-                </p>
-              </div>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3 items-end">
-                <div>
-                  <label className="block text-[11px] font-bold text-forest-900 mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={blkDate}
-                    onChange={(e) => setBlkDate(e.target.value)}
-                    className="min-h-[40px] sm:min-h-0 sm:h-[38px] w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
-                  />
+            {/* Maintenance / Event Slot Blocker (Compact Calendar + Lock Guard + Time-Slot Popup) */}
+            <div className="bg-white border border-forest-800/10 rounded-2xl sm:rounded-3xl p-3 sm:p-5 shadow-card space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2.5">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display font-bold text-base sm:text-lg text-forest-950">
+                      Block Time Slots (Maintenance / Event)
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-full bg-cream-100 border border-forest-800/10 text-[10.5px] font-extrabold text-forest-900 tabular-nums shrink-0">
+                      {groupedBlockedRanges.length === 0
+                        ? '0 active'
+                        : `${groupedBlockedRanges.length} active · ${blockedSlots.length} hr${blockedSlots.length === 1 ? '' : 's'}`}
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-forest-800/65 mt-0.5">
+                    {blkUnlocked
+                      ? 'Unlocked — tap any date or active blocked schedule to edit time slots.'
+                      : 'Locked for open dates. Tap Unlock for new dates, or tap any blocked schedule to view & edit.'}
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-forest-900 mb-1">Court</label>
-                  <select
-                    value={resolvedBlkCourt}
-                    onChange={(e) => setBlkCourt(e.target.value)}
-                    className="min-h-[40px] sm:min-h-0 sm:h-[38px] w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
-                  >
-                    {courts.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-forest-900 mb-1">Hour</label>
-                  <select
-                    value={blkHour}
-                    onChange={(e) => setBlkHour(Number(e.target.value))}
-                    className="min-h-[40px] sm:min-h-0 sm:h-[38px] w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
-                  >
-                    {HOURS.map((h) => (
-                      <option key={h} value={h}>
-                        {formatHourRange(h)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-forest-900 mb-1">Reason</label>
-                  <input
-                    type="text"
-                    value={blkReason}
-                    onChange={(e) => setBlkReason(e.target.value)}
-                    placeholder="Maintenance"
-                    className="min-h-[40px] sm:min-h-0 sm:h-[38px] w-full bg-cream-50 border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-xs font-semibold text-forest-950"
-                  />
-                </div>
+
                 <button
                   type="button"
-                  disabled={!blkDate || !resolvedBlkCourt || isSetupBusy('add-block')}
-                  onClick={() =>
-                    runSetupTask('add-block', async () => {
-                      await onAddBlock({
-                        date: blkDate,
-                        courtId: resolvedBlkCourt,
-                        hour: blkHour,
-                        reason: blkReason,
-                      });
-                      setBlkReason('');
-                    })
-                  }
-                  className="min-h-[38px] sm:min-h-0 sm:h-[38px] py-2 px-4 rounded-xl bg-clay-500 hover:bg-clay-600 disabled:opacity-50 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap sm:col-span-2 lg:col-span-1"
+                  onClick={() => {
+                    setBlkUnlocked((prev) => {
+                      const next = !prev;
+                      if (!next) {
+                        setBlkModalOpen(false);
+                        setBlkSelectedHours([]);
+                      }
+                      return next;
+                    });
+                  }}
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 whitespace-nowrap ${
+                    blkUnlocked
+                      ? 'bg-forest-800 hover:bg-forest-900 text-cream-50 shadow-sm'
+                      : 'bg-cream-100 hover:bg-cream-200 border border-forest-800/15 text-forest-950'
+                  }`}
                 >
-                  {isSetupBusy('add-block') ? 'Blocking...' : '+ Block'}
+                  {blkUnlocked ? (
+                    <>
+                      <Unlock className="w-3.5 h-3.5 text-tangerine-400 shrink-0" />
+                      <span>Unlocked · Lock</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5 text-clay-600 shrink-0" />
+                      <span>Locked · Unlock</span>
+                    </>
+                  )}
                 </button>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {blockedSlots.length === 0 ? (
-                  <span className="text-xs text-forest-800/55">No blocked slots currently.</span>
-                ) : (
-                  blockedSlots.map((b) => {
-                    const c = courts.find((x) => x.id === b.courtId);
-                    return (
-                      <span
-                        key={b.id}
-                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-cream-100 border border-forest-800/12 text-xs font-bold text-forest-950 max-w-full"
+
+              {/* Compact Calendar on Top */}
+              <div
+                className={`max-w-md mx-auto w-full rounded-2xl border p-3 sm:p-3.5 space-y-2 transition ${
+                  blkUnlocked
+                    ? 'bg-cream-50/85 border-forest-800/15'
+                    : 'bg-cream-50/55 border-forest-800/8'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-display font-bold text-xs sm:text-sm text-forest-950">
+                      {blkUnlocked ? 'Select Date' : 'Schedule Calendar'}
+                    </span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-extrabold uppercase tracking-wider ${
+                        blkUnlocked
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200/80 text-slate-700'
+                      }`}
+                    >
+                      {blkUnlocked ? 'Editable' : 'Locked'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!blkUnlocked && (blkDateCounts.get(today) || 0) === 0}
+                      onClick={() => openBlockDayPopup(today)}
+                      className="px-2 py-0.5 rounded-full bg-white hover:bg-cream-200 disabled:opacity-45 disabled:cursor-not-allowed border border-forest-800/12 text-[10.5px] font-extrabold text-forest-900 cursor-pointer transition"
+                    >
+                      Today
+                    </button>
+                    <div className="flex items-center gap-0.5 bg-white border border-forest-800/10 rounded-full px-1 py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => shiftBlkCalMonth(-1)}
+                        className="w-6 h-6 rounded-full hover:bg-cream-200 text-forest-900 flex items-center justify-center text-xs font-bold cursor-pointer"
+                        aria-label="Previous month"
                       >
-                        <span className="break-words min-w-0">
-                          {formatDisplayDate(b.date)} · {c?.name || b.courtId} ·{' '}
-                          {formatHourRange(b.hour)} ({b.reason})
-                        </span>
-                        <button
-                          type="button"
-                          disabled={isSetupBusy(`rm-block-${b.id}`)}
-                          onClick={() => runSetupTask(`rm-block-${b.id}`, () => onRemoveBlock(b.id))}
-                          className="text-clay-600 hover:text-clay-500 disabled:opacity-40 shrink-0 cursor-pointer"
-                          aria-label="Remove blocked slot"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                        &lt;
+                      </button>
+                      <span className="text-[11px] font-extrabold text-forest-950 px-1 whitespace-nowrap">
+                        {SHORT_MONTHS[blkCalMonth]} {blkCalYear}
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => shiftBlkCalMonth(1)}
+                        className="w-6 h-6 rounded-full hover:bg-cream-200 text-forest-900 flex items-center justify-center text-xs font-bold cursor-pointer"
+                        aria-label="Next month"
+                      >
+                        &gt;
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-7 text-center text-[10px] font-extrabold uppercase text-forest-800/50">
+                  <span>Mo</span>
+                  <span>Tu</span>
+                  <span>We</span>
+                  <span>Th</span>
+                  <span>Fr</span>
+                  <span>Sa</span>
+                  <span>Su</span>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 text-center">
+                  {Array.from({ length: blkFirstDayMon }).map((_, i) => (
+                    <div key={`bpad-${i}`} />
+                  ))}
+                  {Array.from({ length: blkDaysInMonth }).map((_, idx) => {
+                    const d = idx + 1;
+                    const iso = `${blkCalYear}-${String(blkCalMonth + 1).padStart(2, '0')}-${String(
+                      d,
+                    ).padStart(2, '0')}`;
+                    const dayBlockCount = blkDateCounts.get(iso) || 0;
+                    const canTapDay = blkUnlocked || dayBlockCount > 0;
+                    const isSel = iso === blkDate && blkModalOpen;
+                    const isTod = iso === today;
+
+                    return (
+                      <button
+                        key={`bcal-${iso}`}
+                        type="button"
+                        disabled={!canTapDay}
+                        title={
+                          dayBlockCount > 0
+                            ? `${formatDisplayDate(iso)} · ${dayBlockCount} blocked hr${dayBlockCount === 1 ? '' : 's'} — tap to view or edit`
+                            : blkUnlocked
+                              ? `${formatDisplayDate(iso)} — tap to block time slots`
+                              : 'Unlock schedule blocking to select this date'
+                        }
+                        onClick={() => {
+                          if (!canTapDay) return;
+                          openBlockDayPopup(iso);
+                        }}
+                        className={`aspect-square w-full max-w-8 max-h-8 mx-auto rounded-full text-[11px] font-bold transition relative flex items-center justify-center tabular-nums ${
+                          isSel
+                            ? 'bg-forest-800 text-cream-50 shadow-sm cursor-pointer'
+                            : dayBlockCount > 0
+                              ? 'bg-slate-200 text-slate-900 hover:bg-slate-300/85 cursor-pointer'
+                              : !blkUnlocked
+                                ? 'text-forest-900/45 cursor-not-allowed'
+                                : 'text-forest-900/80 hover:bg-white cursor-pointer'
+                        } ${isTod && !isSel ? 'ring-1 ring-forest-800/70' : ''}`}
+                      >
+                        <span>{d}</span>
+                        {dayBlockCount > 0 && !isSel && (
+                          <span className="w-1.5 h-1.5 rounded-full bg-clay-500 absolute -top-0.5 -right-0.5" />
+                        )}
+                      </button>
                     );
-                  })
-                )}
+                  })}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-forest-800/8 text-[10.5px] font-semibold text-forest-800/65">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-clay-500 inline-block" />
+                    Day has blocked slots
+                  </span>
+                  <span className="tabular-nums">
+                    {blkUnlocked
+                      ? 'Tap a day to edit hours'
+                      : 'Tap blocked day to edit · Unlock for new'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Compact Active Blocked Schedules List Below (Continuous Ranges Merged) */}
+              <div className="pt-2 border-t border-forest-800/8 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-forest-800/60">
+                    Active Blocked Schedules ({groupedBlockedRanges.length})
+                  </p>
+                  {groupedBlockedRanges.length > 0 && (
+                    <span className="text-[10px] font-semibold text-forest-800/50">
+                      {blkUnlocked
+                        ? 'Tap schedule to alter · × removes full range'
+                        : 'Tap schedule to view/edit · Unlock to quick-remove'}
+                    </span>
+                  )}
+                </div>
+                <div className="max-h-36 overflow-y-auto pr-0.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {groupedBlockedRanges.length === 0 ? (
+                      <span className="text-xs text-forest-800/55">No blocked slots currently.</span>
+                    ) : (
+                      groupedBlockedRanges.map((group) => {
+                        const c = courts.find((x) => x.id === group.courtId);
+                        const courtLabel = c?.name || group.courtId;
+                        const rangeLabel = formatCompactSpanRange(group.startHour, group.endHour);
+                        const groupBusyKey = `rm-block-group-${group.key}`;
+                        const removingGroup = isSetupBusy(groupBusyKey);
+                        return (
+                          <span
+                            key={group.key}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-cream-100 border border-forest-800/12 text-[11px] font-bold text-forest-950 max-w-full hover:border-forest-800/25 transition"
+                          >
+                            <button
+                              type="button"
+                              disabled={removingGroup}
+                              onClick={() => openBlockDayPopup(group.date, group.courtId)}
+                              title={`Tap to view or alter ${courtLabel} blocks on ${formatDisplayDate(group.date)}`}
+                              className="text-left break-words min-w-0 hover:underline cursor-pointer disabled:opacity-50"
+                            >
+                              {formatDisplayDate(group.date)} · {courtLabel} · {rangeLabel} (
+                              {group.reason})
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!blkUnlocked || removingGroup}
+                              onClick={() => {
+                                if (!blkUnlocked) return;
+                                runSetupTask(groupBusyKey, () =>
+                                  group.ids.length === 1
+                                    ? onRemoveBlock(group.ids[0])
+                                    : onRemoveBlocksBatch(
+                                        group.ids,
+                                        `${courtLabel} · ${rangeLabel}`,
+                                      ),
+                                );
+                              }}
+                              title={
+                                blkUnlocked
+                                  ? `Unblock ${rangeLabel} (${group.ids.length} hr${group.ids.length === 1 ? '' : 's'})`
+                                  : 'Unlock above to quick-remove this range'
+                              }
+                              className="text-clay-600 hover:text-clay-500 disabled:opacity-35 disabled:cursor-not-allowed shrink-0 cursor-pointer"
+                              aria-label={`Remove blocked schedule ${rangeLabel}`}
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
+
+            {/* Block Time Slots Selection Popup Modal (Triggered on Date Tap when Unlocked) */}
+            {blkModalOpen && blkUnlocked && (
+              <div
+                className="fixed inset-0 z-50 bg-forest-950/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+                onClick={() => {
+                  if (!isSetupBusy('add-block-batch')) {
+                    setBlkModalOpen(false);
+                    setBlkSelectedHours([]);
+                  }
+                }}
+              >
+                <div
+                  className="bg-cream-50 border border-forest-800/15 rounded-t-3xl sm:rounded-3xl max-w-xl w-full max-h-[90dvh] overflow-y-auto shadow-float pb-safe animate-fade-in"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Sticky Popup Header */}
+                  <div className="sticky top-0 z-10 bg-forest-800 text-cream-50 px-4 sm:px-5 py-3 sm:py-3.5 flex items-center justify-between gap-2 border-b border-forest-900">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-tangerine-400 block">
+                        Block Time Slots · {formatDisplayDate(blkDate)}
+                      </span>
+                      <h3 className="font-display font-bold text-sm sm:text-base text-cream-50 truncate">
+                        {resolvedBlkCourtObj ? resolvedBlkCourtObj.name : 'Select Court'} ·{' '}
+                        {blkDateTotalBlocked > 0
+                          ? `${blkDateTotalBlocked} blocked on this day`
+                          : 'All slots open'}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isSetupBusy('add-block-batch')}
+                      onClick={() => {
+                        setBlkModalOpen(false);
+                        setBlkSelectedHours([]);
+                      }}
+                      className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 text-cream-50 flex items-center justify-center shrink-0 cursor-pointer"
+                      aria-label="Close block time slots popup"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Popup Body: Court Switcher + Uniform Box Grid + Reason & Batch Apply */}
+                  <div className="p-3.5 sm:p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1 bg-white border border-forest-800/10 p-1 rounded-full max-w-full overflow-x-auto">
+                        {courts.map((c) => {
+                          const isCourtSelected = resolvedBlkCourtObj?.id === c.id;
+                          return (
+                            <button
+                              key={`blkc-${c.id}`}
+                              type="button"
+                              onClick={() => {
+                                setBlkCourt(c.id);
+                                setBlkSelectedHours([]);
+                              }}
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                                isCourtSelected
+                                  ? 'bg-forest-800 text-cream-50 shadow-sm'
+                                  : 'text-forest-900/70 hover:text-forest-950'
+                              }`}
+                            >
+                              {c.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {blkOpenHours.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBlkSelectedHours(
+                                activeBlkSelectedHours.length === blkOpenHours.length
+                                  ? []
+                                  : [...blkOpenHours],
+                              )
+                            }
+                            className="px-2.5 py-1 rounded-full bg-white hover:bg-cream-200 border border-forest-800/12 text-[10.5px] font-extrabold text-forest-900 cursor-pointer transition"
+                          >
+                            {activeBlkSelectedHours.length === blkOpenHours.length
+                              ? 'Unselect All'
+                              : `Select Open (${blkOpenHours.length})`}
+                          </button>
+                        )}
+                        {activeBlkSelectedHours.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setBlkSelectedHours([])}
+                            className="px-2 py-1 rounded-full text-[10.5px] font-extrabold text-clay-600 hover:bg-clay-100/70 cursor-pointer transition"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {!resolvedBlkCourtObj ? (
+                      <div className="min-h-[150px] bg-white border border-forest-800/10 rounded-2xl p-6 flex items-center justify-center text-center text-xs font-semibold text-forest-800/65">
+                        No courts configured yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {([
+                          {
+                            title: 'Morning · 5 AM – 8 AM',
+                            hours: MORNING_HOURS,
+                            gridClass: 'grid-cols-3',
+                          },
+                          {
+                            title: 'Afternoon & Evening · 4 PM – 12 AM',
+                            hours: EVENING_HOURS,
+                            gridClass: 'grid-cols-2 sm:grid-cols-4',
+                          },
+                        ] as const).map((session, sIdx) => (
+                          <div key={`blk-sess-${session.title}`} className="space-y-1.5">
+                            {sIdx > 0 && (
+                              <div className="flex items-center gap-2 text-[9.5px] font-bold uppercase tracking-wider text-forest-800/45 leading-none pb-0.5">
+                                <span className="flex-1 h-px bg-forest-800/12" />
+                                <span>Closed 8 AM – 4 PM</span>
+                                <span className="flex-1 h-px bg-forest-800/12" />
+                              </div>
+                            )}
+                            <div className="flex items-center justify-between gap-2 px-0.5 leading-none">
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-forest-800/70">
+                                {session.title}
+                              </span>
+                              <span className="text-[10px] font-semibold text-forest-800/50 tabular-nums">
+                                {resolvedBlkCourtObj.name}
+                              </span>
+                            </div>
+                            <div className={`grid ${session.gridClass} gap-1.5`}>
+                              {session.hours.map((hr) => {
+                                const block = blkBlockByHour.get(hr);
+                                const booking = blkBookingByHour.get(hr);
+                                const isSelected = activeBlkSelectedSet.has(hr);
+                                const timeLabel = formatCompactBoxRange(hr);
+
+                                if (block) {
+                                  const unblocking = isSetupBusy(`rm-block-${block.id}`);
+                                  const reason = block.reason || 'Maintenance';
+                                  return (
+                                    <button
+                                      key={`blk-box-${hr}`}
+                                      type="button"
+                                      disabled={unblocking}
+                                      onClick={() =>
+                                        runSetupTask(`rm-block-${block.id}`, () =>
+                                          onRemoveBlock(block.id),
+                                        )
+                                      }
+                                      title={`${formatHourRange(hr)} · Blocked (${reason}) — Tap to unblock`}
+                                      className="h-[54px] rounded-xl border border-slate-300 bg-slate-200/85 hover:bg-slate-300/85 disabled:opacity-50 text-slate-800 px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 text-center transition cursor-pointer"
+                                    >
+                                      <span className="text-[10.5px] font-bold tabular-nums leading-none whitespace-nowrap text-slate-700">
+                                        {timeLabel}
+                                      </span>
+                                      <span className="text-[9.5px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md leading-none bg-slate-600 text-white">
+                                        {unblocking ? 'Removing...' : 'Blocked'}
+                                      </span>
+                                    </button>
+                                  );
+                                }
+
+                                if (booking) {
+                                  const isConfirmed = booking.status === 'Confirmed';
+                                  return (
+                                    <div
+                                      key={`blk-box-${hr}`}
+                                      title={`${formatHourRange(hr)} · ${isConfirmed ? 'Booked' : 'Verifying'} by ${booking.playerName} — manage in All Bookings first`}
+                                      className={`h-[54px] rounded-xl border px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 text-center opacity-85 ${
+                                        isConfirmed
+                                          ? 'bg-red-100 border-red-300 text-red-950'
+                                          : 'bg-amber-100 border-amber-300 text-amber-950'
+                                      }`}
+                                    >
+                                      <span className="text-[10.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                        {timeLabel}
+                                      </span>
+                                      <span
+                                        className={`text-[9.5px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md leading-none ${
+                                          isConfirmed
+                                            ? 'bg-red-600 text-white'
+                                            : 'bg-amber-600 text-white'
+                                        }`}
+                                      >
+                                        {isConfirmed ? 'Booked' : 'Verifying'}
+                                      </span>
+                                    </div>
+                                  );
+                                }
+
+                                return (
+                                  <button
+                                    key={`blk-box-${hr}`}
+                                    type="button"
+                                    onClick={() => toggleBlkHour(hr)}
+                                    title={
+                                      isSelected
+                                        ? `${formatHourRange(hr)} · Selected to block — tap to deselect`
+                                        : `${formatHourRange(hr)} · Open — tap to select for blocking`
+                                    }
+                                    className={`h-[54px] rounded-xl border px-1.5 py-1.5 flex flex-col items-center justify-center gap-1 text-center transition cursor-pointer ${
+                                      isSelected
+                                        ? 'bg-clay-600 hover:bg-clay-500 border-clay-700 text-white shadow-sm'
+                                        : 'bg-emerald-50 hover:bg-emerald-100/80 border-emerald-200 text-emerald-950'
+                                    }`}
+                                  >
+                                    <span className="text-[10.5px] font-bold tabular-nums leading-none whitespace-nowrap">
+                                      {timeLabel}
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center gap-0.5 text-[9.5px] font-extrabold uppercase tracking-wide px-1.5 py-0.5 rounded-md leading-none ${
+                                        isSelected
+                                          ? 'bg-white/20 text-white'
+                                          : 'bg-emerald-600 text-white'
+                                      }`}
+                                    >
+                                      {isSelected && <Check className="w-2.5 h-2.5" />}
+                                      <span>{isSelected ? 'Selected' : 'Open'}</span>
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Legend + Reason & Batch Apply */}
+                    <div className="pt-2.5 border-t border-forest-800/10 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] font-semibold text-forest-800/65">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block" />
+                          Open
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-clay-600 inline-block" />
+                          Selected
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-slate-600 inline-block" />
+                          Blocked (tap to unblock)
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="w-2.5 h-2.5 rounded-sm bg-red-600 inline-block" />
+                          Booked
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {BLOCK_REASON_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setBlkReason(preset)}
+                            className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold border transition cursor-pointer ${
+                              blkReason.trim().toLowerCase() === preset.toLowerCase()
+                                ? 'bg-forest-800 border-forest-800 text-cream-50'
+                                : 'bg-white border-forest-800/12 text-forest-900/75 hover:text-forest-950 hover:bg-cream-100'
+                            }`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                        <input
+                          type="text"
+                          maxLength={80}
+                          value={blkReason}
+                          onChange={(e) => setBlkReason(e.target.value)}
+                          placeholder="Reason (e.g. Maintenance, Private Event)"
+                          className="min-h-[38px] sm:min-h-0 sm:h-[38px] flex-1 bg-white border border-forest-800/15 rounded-xl px-3 py-1.5 text-base sm:text-xs font-semibold text-forest-950"
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            !blkDate ||
+                            !resolvedBlkCourtObj ||
+                            activeBlkSelectedHours.length === 0 ||
+                            isSetupBusy('add-block-batch')
+                          }
+                          onClick={() =>
+                            runSetupTask('add-block-batch', async () => {
+                              if (!resolvedBlkCourtObj || activeBlkSelectedHours.length === 0) {
+                                return;
+                              }
+                              const ok = await onAddBlocksBatch({
+                                date: blkDate,
+                                courtId: resolvedBlkCourtObj.id,
+                                hours: activeBlkSelectedHours,
+                                reason: blkReason.trim() || 'Maintenance',
+                              });
+                              if (ok) {
+                                setBlkSelectedHours([]);
+                                setBlkReason('');
+                              }
+                            })
+                          }
+                          className="min-h-[38px] sm:min-h-0 sm:h-[38px] py-2 px-4 rounded-xl bg-clay-500 hover:bg-clay-600 disabled:opacity-45 text-white text-xs font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+                        >
+                          {isSetupBusy('add-block-batch')
+                            ? 'Blocking...'
+                            : activeBlkSelectedHours.length > 0
+                              ? `Block ${activeBlkSelectedHours.length} Selected Slot${activeBlkSelectedHours.length === 1 ? '' : 's'}`
+                              : 'Select Open Slots Above'}
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isSetupBusy('add-block-batch')}
+                        onClick={() => {
+                          setBlkModalOpen(false);
+                          setBlkSelectedHours([]);
+                        }}
+                        className="w-full py-2 rounded-xl bg-cream-200 hover:bg-cream-300 disabled:opacity-50 text-forest-950 text-xs font-extrabold transition cursor-pointer"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Admin Accounts (Add / Remove) */}
             <div className="bg-white border border-forest-800/10 rounded-2xl sm:rounded-3xl p-3 sm:p-5 shadow-card space-y-3 sm:space-y-4">

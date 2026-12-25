@@ -5,6 +5,7 @@ import { Toast } from './components/Toast';
 import {
   addAdminApi,
   addBlockApi,
+  addBlocksBatchApi,
   addCourtApi,
   addCustomerApi,
   adminLoginApi,
@@ -26,6 +27,7 @@ import {
   registerCustomerApi,
   removeAdminApi,
   removeBlockApi,
+  removeBlocksBatchApi,
   removeCourtApi,
   removeCustomerApi,
   saveCustomerProfile,
@@ -1486,6 +1488,23 @@ function JRCCApp() {
                 handleAdminMutationError(err, 'Failed to block slot.');
               }
             }}
+            onAddBlocksBatch={async (params) => {
+              try {
+                const { blocks } = await addBlocksBatchApi(adminToken, params);
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast(
+                  blocks.length === 1
+                    ? '1 time slot blocked.'
+                    : `${blocks.length} time slots blocked.`,
+                );
+                return true;
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to block selected slots.');
+                return false;
+              }
+            }}
             onRemoveBlock={async (blockId) => {
               try {
                 await removeBlockApi(adminToken, blockId);
@@ -1495,6 +1514,21 @@ function JRCCApp() {
                 showToast('Block removed.');
               } catch (err) {
                 handleAdminMutationError(err, 'Failed to remove block.');
+              }
+            }}
+            onRemoveBlocksBatch={async (ids, summaryLabel) => {
+              try {
+                const { removedCount } = await removeBlocksBatchApi(adminToken, ids);
+                lastVenueFetchRef.current.ts = 0;
+                await refreshAdminOverview(adminToken);
+                broadcastCourtsideSync();
+                showToast(
+                  summaryLabel
+                    ? `Unblocked ${summaryLabel} (${removedCount} hr${removedCount === 1 ? '' : 's'}).`
+                    : `${removedCount} blocked slot${removedCount === 1 ? '' : 's'} removed.`,
+                );
+              } catch (err) {
+                handleAdminMutationError(err, 'Failed to remove blocked range.');
               }
             }}
             onUpdateOwnCredentials={async (payload) => {
@@ -1663,19 +1697,25 @@ function JRCCApp() {
             onSaveWalkIn={async (params) => {
               if (!currentAdmin) return;
               try {
-                const { booking } = await createWalkInApi(adminToken, {
-                  playerName: params.playerName,
-                  phone: params.phone,
-                  notes: params.notes,
-                  date: params.date,
-                  slots: params.slots,
-                  method: params.method,
-                });
+                const { booking, stampAwarded, customerStamps } = await createWalkInApi(
+                  adminToken,
+                  {
+                    playerName: params.playerName,
+                    phone: params.phone,
+                    notes: params.notes,
+                    date: params.date,
+                    slots: params.slots,
+                    method: params.method,
+                  },
+                );
                 lastVenueFetchRef.current.ts = 0;
                 await refreshAdminOverview(adminToken);
                 broadcastCourtsideSync();
+                const stampSuffix = stampAwarded
+                  ? ` · +1 Stamp${typeof customerStamps === 'number' ? ` (${customerStamps}/${STAMP_GOAL})` : ''}`
+                  : '';
                 showToast(
-                  `Walk-in ${booking.id} confirmed (${booking.slots.length} hr${booking.slots.length === 1 ? '' : 's'} · ₱${booking.total}) for ${params.playerName}.`,
+                  `Walk-in ${booking.id} confirmed (${booking.slots.length} hr${booking.slots.length === 1 ? '' : 's'} · ₱${booking.total}) for ${params.playerName}${stampSuffix}.`,
                 );
               } catch (err) {
                 if (err instanceof ApiError && err.status === 401) {

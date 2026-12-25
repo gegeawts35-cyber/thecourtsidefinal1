@@ -97,6 +97,21 @@ export function formatHourRange(h: number): string {
   return `${formatShortHour(h)} – ${formatShortHour(h + 1)}`;
 }
 
+export function formatCompactSpanRange(startHour: number, endHour: number): string {
+  const startNorm = ((startHour % 24) + 24) % 24;
+  const endNorm = ((endHour % 24) + 24) % 24;
+  const sfx = (n: number) => (n >= 12 ? 'PM' : 'AM');
+  const h12 = (n: number) => (n % 12 === 0 ? 12 : n % 12);
+  if (sfx(startNorm) === sfx(endNorm)) {
+    return `${h12(startNorm)}–${h12(endNorm)} ${sfx(endNorm)}`;
+  }
+  return `${h12(startNorm)} ${sfx(startNorm)}–${h12(endNorm)} ${sfx(endNorm)}`;
+}
+
+export function formatCompactHourRange(h: number): string {
+  return formatCompactSpanRange(h, h + 1);
+}
+
 export function getBookingEndHour(booking: Pick<Booking, 'slots'>): number {
   if (!booking.slots || booking.slots.length === 0) return 24;
   return Math.max(...booking.slots.map((s) => s.hour)) + 1;

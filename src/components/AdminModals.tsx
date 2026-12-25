@@ -8,10 +8,10 @@ import {
   MORNING_HOURS,
 } from '../types';
 import {
+  formatCompactHourRange,
   formatDisplayDate,
   formatExactDateTime,
   formatHourRange,
-  formatShortHour,
   getTodayISO,
 } from '../lib/validation';
 
@@ -183,8 +183,8 @@ function CourtSlotPicker({
                                 : 'bg-cream-50/70 hover:bg-sage-100/70 border-forest-800/15 text-forest-950 cursor-pointer'
                           }`}
                         >
-                          <span className="flex items-center justify-between gap-1 text-[11px] font-extrabold tabular-nums leading-tight">
-                            <span>{formatShortHour(h)}</span>
+                          <span className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px] font-extrabold tabular-nums leading-tight whitespace-nowrap">
+                            <span>{formatCompactHourRange(h)}</span>
                             {isSelected && <Check className="w-3 h-3 shrink-0" />}
                           </span>
                           <span
@@ -794,7 +794,7 @@ export function WalkInModal({
   const slotSummary = selectedSlots
     .map((s) => {
       const c = courtMap.get(s.courtId);
-      return `${c?.name || s.courtId} (${formatShortHour(s.hour)})`;
+      return `${c?.name || s.courtId} (${formatCompactHourRange(s.hour)})`;
     })
     .join(', ');
 
@@ -855,6 +855,9 @@ export function WalkInModal({
                 placeholder="09XXXXXXXXX or Front Desk"
                 className="tap-target w-full bg-white border border-forest-800/15 rounded-xl px-3 py-2 text-base sm:text-sm text-forest-950"
               />
+              <p className="text-[10.5px] font-semibold text-forest-800/65 mt-1">
+                Enter a 10-digit PH mobile (09XXXXXXXXX) to auto-register &amp; award +1 stamp.
+              </p>
             </div>
           </div>
 

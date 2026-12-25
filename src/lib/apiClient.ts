@@ -293,7 +293,7 @@ export function createWalkInApi(
     method: string;
   },
 ) {
-  return apiFetch<{ booking: Booking }>(
+  return apiFetch<{ booking: Booking; stampAwarded?: boolean; customerStamps?: number | null }>(
     '/api/admin/walkin',
     { method: 'POST', body: JSON.stringify(payload) },
     token,
@@ -343,10 +343,29 @@ export function addBlockApi(
   );
 }
 
+export function addBlocksBatchApi(
+  token: string | null | undefined,
+  payload: { date: string; courtId: string; hours: number[]; reason: string },
+) {
+  return apiFetch<{ blocks: BlockedSlot[]; skippedCount: number }>(
+    '/api/admin/blocks/batch',
+    { method: 'POST', body: JSON.stringify(payload) },
+    token,
+  );
+}
+
 export function removeBlockApi(token: string | null | undefined, blockId: string) {
   return apiFetch<{ ok: boolean }>(
     `/api/admin/blocks/${encodeURIComponent(blockId)}`,
     { method: 'DELETE' },
+    token,
+  );
+}
+
+export function removeBlocksBatchApi(token: string | null | undefined, ids: string[]) {
+  return apiFetch<{ ok: boolean; removedCount: number }>(
+    '/api/admin/blocks/remove-batch',
+    { method: 'POST', body: JSON.stringify({ ids }) },
     token,
   );
 }

@@ -665,8 +665,7 @@ export function createApiApp(): Express {
 
       const matches = store.bookings
         .filter(
-          (b) =>
-            !b.isWalkIn && b.normalizedPhone === digits && normalizeName(b.playerName) === rawName,
+          (b) => b.normalizedPhone === digits && normalizeName(b.playerName) === rawName,
         )
         .map((b) => ({
           id: b.id,
@@ -729,7 +728,6 @@ export function createApiApp(): Express {
       const matches = store.bookings
         .filter(
           (b) =>
-            !b.isWalkIn &&
             b.normalizedPhone === digits &&
             normalizeName(b.playerName) === targetName,
         )
@@ -978,7 +976,6 @@ export function createApiApp(): Express {
       let stampAwardedNow = false;
       if (
         status === 'Confirmed' &&
-        !booking.isWalkIn &&
         !booking.stampAwarded &&
         booking.normalizedPhone &&
         booking.normalizedPhone.length === 10
@@ -1097,7 +1094,6 @@ export function createApiApp(): Express {
 
       const dirtyKeys: Array<'bookings' | 'customers'> = ['bookings'];
       if (
-        !booking.isWalkIn &&
         booking.normalizedPhone &&
         booking.normalizedPhone.length === 10 &&
         booking.normalizedPhone.startsWith('9')
@@ -1146,10 +1142,10 @@ export function createApiApp(): Express {
       }
 
       const phoneDigits = normalizePHMobile(rawPhone);
-      const formattedPhone =
-        phoneDigits.length === 10 && phoneDigits.startsWith('9')
-          ? formatPHMobile(phoneDigits)
-          : rawPhone || 'Front Desk';
+      const hasValidPHMobile = phoneDigits.length === 10 && phoneDigits.startsWith('9');
+      const formattedPhone = hasValidPHMobile
+        ? formatPHMobile(phoneDigits)
+        : rawPhone || 'Front Desk';
 
       const subtotal = slotCheck.slots.reduce((sum, s) => sum + s.rate, 0);
       const now = new Date().toISOString();
@@ -1158,8 +1154,7 @@ export function createApiApp(): Express {
         id: makeRefId(store, 'WALK'),
         playerName,
         phone: formattedPhone,
-        normalizedPhone:
-          phoneDigits.length === 10 && phoneDigits.startsWith('9') ? phoneDigits : '',
+        normalizedPhone: hasValidPHMobile ? phoneDigits : '',
         email: '',
         notes,
         date,
@@ -1170,14 +1165,33 @@ export function createApiApp(): Express {
         paymentMethod: method,
         status: 'Confirmed',
         isWalkIn: true,
+        stampAwarded: false,
         receiptData: '',
         hasReceipt: false,
         createdAt: now,
         updatedAt: now,
       };
       store.bookings.unshift(booking);
-      await saveStore(store, ['bookings']);
-      res.status(201).json({ booking });
+
+      let stampAwardedNow = false;
+      let customerStamps: number | null = null;
+      const dirtyKeys: Array<'bookings' | 'customers' | 'promoClaims'> = ['bookings'];
+
+      if (hasValidPHMobile) {
+        const customer = upsertCustomer(store, playerName, phoneDigits, '');
+        if (customer.stamps < 10) {
+          booking.stampAwarded = true;
+          customer.stamps += 1;
+          stampAwardedNow = true;
+        }
+        syncCustomerMilestone(store, customer);
+        customer.updatedAt = now;
+        customerStamps = customer.stamps;
+        dirtyKeys.push('customers', 'promoClaims');
+      }
+
+      await saveStore(store, dirtyKeys);
+      res.status(201).json({ booking, stampAwarded: stampAwardedNow, customerStamps });
     }),
   );
 
@@ -1339,6 +1353,120 @@ export function createApiApp(): Express {
       store.blockedSlots.push(block);
       await saveStore(store, ['blockedSlots']);
       res.status(201).json({ block });
+    }),
+  );
+
+  app.post(
+    '/api/admin/blocks/batch',
+    requireAdmin,
+    asyncHandler(async (req, res) => {
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
+      const date = String(req.body?.date || '');
+      const courtId = String(req.body?.courtId || '');
+      const rawHours: unknown[] = Array.isArray(req.body?.hours) ? req.body.hours : [];
+      const reason = (String(req.body?.reason || '').trim() || 'Maintenance').slice(0, 80);
+
+      if (!isValidISODate(date) || !store.courts.some((c) => c.id === courtId)) {
+        res.status(400).json({ error: 'Invalid date or court for blocked slots.' });
+        return;
+      }
+
+      const uniqueHours: number[] = [];
+      const seenHours = new Set<number>();
+      for (const rawHour of rawHours) {
+        const hour = Number(rawHour);
+        if (!Number.isInteger(hour) || !VALID_HOURS.has(hour)) {
+          res.status(400).json({ error: 'One or more selected hours are invalid.' });
+          return;
+        }
+        if (!seenHours.has(hour)) {
+          seenHours.add(hour);
+          uniqueHours.push(hour);
+        }
+      }
+
+      if (uniqueHours.length === 0 || uniqueHours.length > MAX_SLOTS) {
+        res.status(400).json({ error: 'Select at least one valid time slot to block.' });
+        return;
+      }
+
+      uniqueHours.sort((a, b) => a - b);
+      const now = new Date().toISOString();
+      const createdBlocks: BlockedSlotRecord[] = [];
+      let skippedCount = 0;
+
+      for (const hour of uniqueHours) {
+        const alreadyBlocked = store.blockedSlots.some(
+          (b) => b.date === date && b.courtId === courtId && b.hour === hour,
+        );
+        if (alreadyBlocked) {
+          skippedCount += 1;
+          continue;
+        }
+        const block: BlockedSlotRecord = {
+          id: `blk_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+          date,
+          courtId,
+          hour,
+          reason,
+          createdAt: now,
+        };
+        store.blockedSlots.push(block);
+        createdBlocks.push(block);
+      }
+
+      if (createdBlocks.length === 0) {
+        res.status(409).json({ error: 'All selected time slots are already blocked.' });
+        return;
+      }
+
+      await saveStore(store, ['blockedSlots']);
+      res.status(201).json({ blocks: createdBlocks, skippedCount });
+    }),
+  );
+
+  app.post(
+    '/api/admin/blocks/remove-batch',
+    requireAdmin,
+    asyncHandler(async (req, res) => {
+      const rawIds: unknown[] = Array.isArray(req.body?.ids) ? req.body.ids : [];
+      const uniqueIds: string[] = [];
+      const seen = new Set<string>();
+
+      for (const rawId of rawIds) {
+        if (typeof rawId !== 'string') {
+          res.status(400).json({ error: 'Invalid blocked slot ID list.' });
+          return;
+        }
+        const trimmed = rawId.trim();
+        if (!trimmed || trimmed.length > 80) {
+          res.status(400).json({ error: 'Invalid blocked slot ID.' });
+          return;
+        }
+        if (!seen.has(trimmed)) {
+          seen.add(trimmed);
+          uniqueIds.push(trimmed);
+        }
+      }
+
+      if (uniqueIds.length === 0 || uniqueIds.length > 48) {
+        res.status(400).json({ error: 'Provide between 1 and 48 blocked slot IDs to remove.' });
+        return;
+      }
+
+      const store = await loadStore({ includeReceipts: false, includeQr: false });
+      const idSet = new Set(uniqueIds);
+      const beforeCount = store.blockedSlots.length;
+      store.blockedSlots = store.blockedSlots.filter((b) => !idSet.has(b.id));
+      const removedCount = beforeCount - store.blockedSlots.length;
+
+      if (removedCount === 0) {
+        res.status(404).json({ error: 'No matching blocked slots found.' });
+        return;
+      }
+
+      await saveStore(store, ['blockedSlots']);
+      res.json({ ok: true, removedCount });
     }),
   );
 
